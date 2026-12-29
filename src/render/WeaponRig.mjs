@@ -137,6 +137,16 @@ export function backupRifle(map = null) {
   return gun;
 }
 
+export function knife() {
+  const gun=assembly('Knife',new V(0,.02,-.62),new V(0,0,0));
+  const steel=new T.MeshStandardMaterial({color:0xb8d1d8,metalness:.82,roughness:.22});
+  const dark=new T.MeshStandardMaterial({color:0x19252d,metalness:.2,roughness:.72});
+  const blade=part(gun.root,new T.BoxGeometry(.055,.16,.62),steel,0,.02,-.28);blade.rotation.x=-.09;
+  part(gun.root,new T.BoxGeometry(.12,.12,.3),dark,0,-.06,.12).rotation.x=.07;
+  for(let i=0;i<3;i++)part(gun.root,new T.BoxGeometry(.13,.014,.025),steel,0,-.11+i*.045,.13);
+  return gun;
+}
+
 // Render last, with the same projection and no world depth. Keeps the barrel visible near walls.
 export class ViewWeapon {
   constructor(map) {
@@ -149,15 +159,15 @@ export class ViewWeapon {
     const edge = new T.DirectionalLight(0x65ddff, 3.1);
     edge.position.set(1.4, 2, -3);
     this.scene.add(key, edge);
-    this.guns = { vanguard: backupRifle(map), wraith: sidearm(map) };
-    this.pivot.add(this.guns.vanguard.root, this.guns.wraith.root);
+    this.guns = { vanguard: backupRifle(map), wraith: sidearm(map), knife:knife() };
+    this.pivot.add(this.guns.vanguard.root, this.guns.wraith.root, this.guns.knife.root);
     this.flash = new T.PointLight(0xffb359, 0, .8, 1.5);
     this.flame = new T.Mesh(new T.OctahedronGeometry(.037), new T.MeshBasicMaterial({
       color:0xffdc92, transparent:true, blending:T.AdditiveBlending, depthWrite:false, toneMapped:false,
     }));
     this.flame.position.z = -.048;
     this.flame.scale.z = 2.2;
-    this.kick = this.flashTime = this.walk = this.clock = this.stride = 0;
+    this.kick = this.flashTime = this.walk = this.clock = this.stride = this.meleeTime = 0;
     this.castTime = 0;
     this.select('vanguard');
     this.flame.visible = false;
@@ -184,6 +194,7 @@ export class ViewWeapon {
     this.flame.visible = false;
   }
   cast() { this.castTime=.32; }
+  melee(heavy=false) { this.meleeTime=heavy?.42:.25;this.kick=heavy?1.25:.65; }
   fire() {
     this.kick = 1;
     this.flashTime = .048;
@@ -197,11 +208,12 @@ export class ViewWeapon {
       this.camera.aspect = aspect; this.camera.updateProjectionMatrix();
     }
     if (local.weaponId && this.slot !== local.weaponId) this.select(local.weaponId);
-    const side = this.slot === 'wraith';
+    const side = this.slot === 'wraith',knifeMode=this.slot==='knife';
     const fit = T.MathUtils.clamp(aspect / 1.36, .42, 1);
     this.clock += dt;
     this.castTime=Math.max(0,this.castTime-dt);
     this.kick *= Math.exp(-dt * 17);
+    this.meleeTime=Math.max(0,this.meleeTime-dt);
     this.flashTime = Math.max(0, this.flashTime - dt);
     this.flame.visible = this.flashTime > 0;
     this.flame.material.opacity = this.flashTime / .048;
@@ -241,6 +253,7 @@ export class ViewWeapon {
       this.pivot.rotation.x-=.10*cast;
     }
     this.hands?.update(this.pivot, this.gun, side, transfer, fit);
+    if(knifeMode && this.meleeTime>0){const swing=1-this.meleeTime/(this.meleeTime>0.3?.42:.25);this.pivot.rotation.z-=Math.sin(Math.min(1,swing)*Math.PI)*(.75+(this.meleeTime>.3?.35:0));this.pivot.rotation.y-=Math.sin(Math.min(1,swing)*Math.PI)*.35;}
   }
   muzzlePosition(camera) {
     return camera.localToWorld(this.gun.muzzle.getWorldPosition(new V()));

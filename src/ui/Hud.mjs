@@ -9,14 +9,14 @@ export class Hud {
   constructor() {
     this.root = document.querySelector('#hud'); this.boot = document.querySelector('#boot-screen'); this.toastTimer = 0; this.feed = [];
     const keyOf = (id) => id.replace(/-([a-z0-9])/g, (_, letter) => letter.toUpperCase());
-    this.el = Object.fromEntries(['network-dot','network-status','match-timer','hud-player-name','hud-player-state','hud-ping','health-bar','health-value','armor-bar','armor-value','kills-value','deaths-value','kd-value','weapon-name','ammo-type','ammo-value','reserve-value','reload-bar','hit-marker','damage-vignette','toast','minimap','boot-status','player-name','server-url','start-button','weapon-1','weapon-2','kill-feed'].map((id) => [keyOf(id), document.getElementById(id)]));
+    this.el = Object.fromEntries(['network-dot','network-status','match-timer','hud-player-name','hud-player-state','hud-ping','health-bar','health-value','armor-bar','armor-value','kills-value','deaths-value','kd-value','weapon-name','ammo-type','ammo-value','reserve-value','reload-bar','hit-marker','damage-vignette','toast','minimap','boot-status','player-name','server-url','start-button','weapon-1','weapon-2','weapon-3','kill-feed'].map((id) => [keyOf(id), document.getElementById(id)]));
     this.el.serverUrl.value = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.hostname || '127.0.0.1'}:8787`;
     this.el.pingGroup = this.el.hudPing.closest('.ping');
     this.el.startButton.addEventListener('click', () => {
       this.el.bootStatus.textContent = '● 正在接入战斗节点…';
       this.start?.({ name: this.el.playerName.value.trim() || 'RAVEN-07', server: this.el.serverUrl.value.trim() });
     });
-    this.el.weapon1.addEventListener('click', () => this.selectWeapon?.('vanguard')); this.el.weapon2.addEventListener('click', () => this.selectWeapon?.('wraith'));
+    this.el.weapon1.addEventListener('click', () => this.selectWeapon?.('vanguard')); this.el.weapon2.addEventListener('click', () => this.selectWeapon?.('wraith'));this.el.weapon3.addEventListener('click',()=>this.selectWeapon?.('knife'));
     this.el.minimapContext = this.el.minimap.getContext('2d');
     this.channel=document.getElementById('channel-info');this.coverInfo=document.getElementById('cover-info');this.coinButton=document.getElementById('coin-button');
     this.rogueOverlay=document.getElementById('rogue-overlay');this.shopCoins=document.getElementById('shop-coins');this.shopXp=document.getElementById('shop-xp');this.cheatStatus=document.getElementById('cheat-status');
@@ -102,10 +102,11 @@ export class Hud {
     el.weaponName.textContent = weapon.name;
     el.ammoType.textContent = loading ? `换弹 · ${phase}` : weapon.ammoType;
     el.ammoType.classList.toggle('loading',loading);
-    el.ammoValue.textContent = mag.ammo; el.reserveValue.textContent = mag.reserve;
+    el.ammoValue.textContent = local.weaponId==='knife'?'—':mag.ammo; el.reserveValue.textContent = local.weaponId==='knife'?'':'/ '+mag.reserve;
     el.reloadBar.style.width = `${progress*100}%`;
     el.weapon1.classList.toggle('active',local.weaponId === 'vanguard');
     el.weapon2.classList.toggle('active',local.weaponId === 'wraith');
+    el.weapon3.classList.toggle('active',local.weaponId === 'knife');
     el.hudPlayerState.textContent = sim.laser ? 'LASER // LOCKED' : loading ? 'RELOADING' : (local.alive ? 'ASSAULT // ALIVE' : 'ASSAULT // RESPAWNING');
     const sampled = Number.isFinite(network.ping) && network.ping>0;
     el.pingGroup.style.display = sampled ? '' : 'none';

@@ -4,7 +4,7 @@ export class Controls {
     this.keys = new Set();
     this.presses = new Set();
     this.downOnCanvas = false;
-    this.mouse = { dx: 0, dy: 0, left: false, pressed: false };
+    this.mouse = { dx: 0, dy: 0, left: false, pressed: false, right:false, rightPressed:false };
     this.pointerLocked = false;
     this.callbacks = { lock: [], unlock: [] };
     this._onKeyDown = (event) => {
@@ -27,14 +27,15 @@ export class Controls {
     };
     this._onMouseDown = (event) => {
       if (event.target?.closest?.('button')) return;
-      if (event.button !== 0 || (!this.pointerLocked && event.target !== this.canvas)) return;
-      if (!this.mouse.left) this.mouse.pressed = true;
-      this.downOnCanvas = true;
-      this.mouse.left = true;
+      if (![0,2].includes(event.button) || (!this.pointerLocked && event.target !== this.canvas)) return;
+      event.preventDefault?.();
+      if(event.button===0){if (!this.mouse.left) this.mouse.pressed = true;this.downOnCanvas = true;this.mouse.left = true;}
+      else {if(!this.mouse.right)this.mouse.rightPressed=true;this.mouse.right=true;}
     };
-    this._onMouseUp = (event) => { if (event.button === 0) this.mouse.left = false; };
+    this._onMouseUp = (event) => { if (event.button === 0) this.mouse.left = false; if(event.button===2)this.mouse.right=false; };
     this._onPointerDown = this._onMouseDown;
-    this._onPointerUp = (event) => { if (event.button === 0) this.mouse.left = false; };
+    this._onPointerUp = (event) => { if (event.button === 0) this.mouse.left = false; if(event.button===2)this.mouse.right=false; };
+    this._onContextMenu = event => event.preventDefault();
     this._onCanvasClick = (event) => {
       if (event.button !== 0) return;
       if (!this.downOnCanvas) this.mouse.pressed = true;
@@ -55,6 +56,7 @@ export class Controls {
     window.addEventListener('pointerup', this._onPointerUp);
     document.addEventListener('pointerlockchange', this._onPointerLock);
     canvas.addEventListener('click', this._onCanvasClick);
+    canvas.addEventListener('contextmenu',this._onContextMenu);
   }
 
   lock() {
@@ -80,9 +82,10 @@ export class Controls {
       laser: this.presses.has('KeyF') || this.presses.has('f'),
       toggleMap: this.presses.has('KeyM') || this.presses.has('m'),
       toggleNoCooldown:this.presses.has('ToggleNoCooldown'),togglePause:this.presses.has('TogglePause'),
-      fire: this.mouse.left || this.mouse.pressed, reload: this.isDown('KeyR', 'r'), weapon1: this.isDown('Digit1', '1'), weapon2: this.isDown('Digit2', '2'), look,
+      fire: this.mouse.left || this.mouse.pressed,firePressed:this.mouse.pressed,heavy:this.mouse.rightPressed,heavyHeld:this.mouse.right,reload: this.isDown('KeyR', 'r'), weapon1: this.isDown('Digit1', '1'), weapon2: this.isDown('Digit2', '2'), weapon3: this.presses.has('Digit3') || this.presses.has('3'), look,
     };
     this.mouse.pressed = false;
+    this.mouse.rightPressed=false;
     this.presses.clear();
     return actions;
   }
@@ -91,8 +94,9 @@ export class Controls {
     window.removeEventListener('mousemove', this._onMouseMove); window.removeEventListener('mousedown', this._onMouseDown); window.removeEventListener('mouseup', this._onMouseUp);
     window.removeEventListener('pointerdown', this._onPointerDown); window.removeEventListener('pointerup', this._onPointerUp);
     this.canvas.removeEventListener('click', this._onCanvasClick);
+    this.canvas.removeEventListener('contextmenu',this._onContextMenu);
     document.removeEventListener('pointerlockchange', this._onPointerLock);
   }
 
-  reset() { this.keys.clear(); this.presses.clear(); this.downOnCanvas = false; this.mouse.left = false; this.mouse.pressed = false; this.mouse.dx = 0; this.mouse.dy = 0; }
+  reset() { this.keys.clear(); this.presses.clear(); this.downOnCanvas = false; this.mouse.left = false; this.mouse.pressed = false; this.mouse.right=false;this.mouse.rightPressed=false; this.mouse.dx = 0; this.mouse.dy = 0; }
 }

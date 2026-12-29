@@ -133,9 +133,9 @@ export class SceneView {
   }
   createMonsterActor(type='crawler') {
     const palette={crawler:[0x8d3f5d,0xff7890],acid:[0x416f58,0x8affad],brute:[0x5b4d85,0xc49bff]}[type]||[0x8d3f5d,0xff7890];
-    const root=new THREE.Group();root.monsterType=type;root.feet=[];
-    const body=new THREE.Mesh(new THREE.SphereGeometry(.72,14,10),mat(palette[0],.78,.18));body.scale.set(1.15,.92,1.35);body.position.y=1.05;root.add(body);
-    const head=new THREE.Mesh(new THREE.SphereGeometry(.46,12,9),mat(palette[0],.72,.18));head.scale.set(1,.9,.8);head.position.set(0,1.86,-.18);root.add(head);
+    const root=new THREE.Group();root.monsterType=type;root.feet=[];root.animTime=0;
+    const body=new THREE.Mesh(new THREE.SphereGeometry(.72,14,10),mat(palette[0],.78,.18));body.scale.set(1.15,.92,1.35);body.position.y=1.05;root.add(body);root.monsterBody=body;
+    const head=new THREE.Mesh(new THREE.SphereGeometry(.46,12,9),mat(palette[0],.72,.18));head.scale.set(1,.9,.8);head.position.set(0,1.86,-.18);root.add(head);root.monsterHead=head;
     for(const side of [-1,1]){
       const eye=new THREE.Mesh(new THREE.SphereGeometry(.085,8,6),mat(palette[1],.25,.05,palette[1],5));eye.position.set(side*.2,1.94,-.55);root.add(eye);
       for(let i=0;i<2;i++){const leg=new THREE.Mesh(new THREE.CapsuleGeometry(.12,.65,4,7),mat(palette[0],.8,.1));leg.position.set(side*(.32+i*.18),.55,.12-i*.35);leg.rotation.z=side*(.25+i*.18);root.add(leg);root.feet.push(leg);}
@@ -169,6 +169,13 @@ export class SceneView {
       mesh.rig.carry(this.weapon.guns[actor.weaponId === 'wraith' ? 'wraith' : 'vanguard']);
       if (snap) mesh.rig.resetMotion();
       mesh.rig.pose(dt, snap?0:dx, snap?0:dz, mesh.rotation.y);
+    } else if (mesh.monsterType) {
+      mesh.animTime=(mesh.animTime||0)+dt;const state=actor.animation||((Math.hypot(dx,dz)/Math.max(dt,.001))>5?'run':Math.hypot(dx,dz)>0.005?'move':'idle');
+      const rate=state==='run'?15:state==='move'?9:2.4,gait=state==='idle'?Math.sin(mesh.animTime*rate)*.018:Math.sin(mesh.animTime*rate)*.42;
+      mesh.monsterBody.position.y=1.05+Math.abs(gait)*.035;mesh.monsterHead.position.y=1.86+Math.sin(mesh.animTime*rate*2)*.018;
+      for(let i=0;i<mesh.feet.length;i++)mesh.feet[i].rotation.x=(i%2? -1:1)*gait;
+      if(state==='attack'){const pulse=Math.sin(Math.min(1,(actor.attackAnim||0)/.35)*Math.PI);mesh.monsterHead.rotation.x=-pulse*.42;mesh.monsterBody.rotation.z=Math.sin(mesh.animTime*31)*.06*pulse;}
+      else {mesh.monsterHead.rotation.x*=Math.exp(-dt*12);mesh.monsterBody.rotation.z*=Math.exp(-dt*12);}
     } else if (mesh.feet?.length) {
       mesh.step = (mesh.step || 0) + (snap ? 0 : Math.hypot(dx,dz)*6);
       const stride = Math.sin(mesh.step)*Math.min(.34,Math.hypot(dx,dz)/Math.max(dt,.001));
@@ -199,6 +206,7 @@ export class SceneView {
   handleEvent(event) {
     this.combat.handle(event);
     if (event.type==='fireball-cast' || event.type==='slash-cast') this.weapon.cast();
+    if(event.type==='melee-swing')this.weapon.melee(event.heavy);
     if (event.type === 'shot') {
       if (event.local) this.weapon.fire();
       else {

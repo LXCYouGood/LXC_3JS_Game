@@ -56,7 +56,7 @@ function handleGameEvent(event) {
   view.handleEvent(event.type === 'shot' ? { ...event, local: true } : event);
   if (!sim) return;
   if (['fireball-cast','laser-cast','slash-cast','laser-end'].includes(event.type)) client?.send({type:'state',state:sim.getSnapshot()});
-  if (['hit','fireball-confirm','skill-confirm'].includes(event.type)) hud.showHit();
+  if (['hit','fireball-confirm','skill-confirm','melee-swing'].includes(event.type)) hud.showHit();
   if (event.type === 'kill') {
     const victim=event.monsterType==='acid'?'ACID SPITTER':event.monsterType==='brute'?'SPECIAL BRUTE':event.remote?'OPERATOR':'TRAINING TARGET';
     hud.addFeed(sim.local.name,victim);hud.toast(event.coins?`击杀 ${victim}　+${event.coins} ◈` : ({fireball:'火球击杀',slash:'斩击击杀',laser:'激光击杀'})[event.source] ?? 'TARGET DOWN',1.4);

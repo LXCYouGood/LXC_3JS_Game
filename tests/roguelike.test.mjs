@@ -4,6 +4,8 @@ import { Controls } from '../src/input/Controls.mjs';
 import { GameSimulation } from '../src/simulation/GameSimulation.mjs';
 import { ROGUE, upgradeCost } from '../src/config/roguelike.mjs';
 import { terrainHeightAt } from '../src/simulation/Terrain.mjs';
+import * as T from '../vendor/three.module.js';
+import { FireballFX } from '../src/render/FireballFX.mjs';
 
 function game(){const s=new GameSimulation({});s.start('rogue');s.bots=[];return s;}
 
@@ -38,4 +40,13 @@ test('infinite spawner creates different monster roles, rewards gold/xp, and kee
   for(let i=0;i<120;i++)s.update(.1,{});
   for(const b of s.bots)if(b.alive){const floor=terrainHeightAt(b.position.x,b.position.z,b.position.y-1,s.terrain);assert.ok(b.position.y>=1+floor-.05);assert.ok(b.position.y<8);}
   assert.ok(ROGUE.maxLevel===100);
+});
+
+test('no-cooldown fireballs coexist and knife LMB/RMB produce light/heavy melee events',()=>{
+  const s=game(),root=new T.Group(),fx=new FireballFX(root);s.noCooldown=true;
+  s.update(0,{cast:true});s.update(0,{});s.update(0,{cast:true});fx.sync(s.casts);
+  assert.equal(s.casts.size,2);assert.ok(fx.ownPool[0].root.visible&&fx.ownPool[1].root.visible);
+  s.local.weaponId='knife';s.bots=[{id:'dummy',position:{x:0,y:1,z:15.5},health:100,alive:true,home:{x:0,y:1,z:15.5},phase:0,lastAttack:99}];
+  const light=s.update(.01,{firePressed:true});assert.ok(light.some(e=>e.type==='melee-swing'&&!e.heavy));assert.ok(s.bots[0].health<100);
+  s.meleeCooldown=0;const heavy=s.update(.01,{heavy:true});assert.ok(heavy.some(e=>e.type==='melee-swing'&&e.heavy));
 });

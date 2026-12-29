@@ -244,12 +244,14 @@ export class FireballFX {
   constructor(world) {
     const noise=noiseTexture();
     this.own=new FireEffect(world,noise,false);
+    this.ownPool=[this.own,new FireEffect(world,noise,false),new FireEffect(world,noise,false),new FireEffect(world,noise,false)];
     this.enemy=new FireEffect(world,noise,true);
   }
   sync(casts) {
-    this.own.show(casts.get('self'));
+    const locals=[...casts.values()].filter(c=>c.owner==='self').sort((a,b)=>a.sequence-b.sequence);
+    for(let i=0;i<this.ownPool.length;i++)this.ownPool[i].show(locals[i]||null);
     let remote;
-    for (const [key,cast] of casts) if (key!=='self') remote=cast;
+    for (const cast of casts.values()) if (cast.owner!=='self') remote=cast;
     this.enemy.show(remote);
   }
 }

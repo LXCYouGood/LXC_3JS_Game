@@ -90,13 +90,13 @@ test('F is an eight-second lock including the first frame, then normal input and
       weapon2:true,reload:true,fire:true,look:{dx:1e6,dy:-1e6}};
     s.inventory.vanguard.ammo=21;s.beginReload([]);
     s.update(dt,all);const beam=s.laser;assert.ok(beam);assert.equal(s.local.reload,0);
-    near(Math.hypot(s.local.yaw,s.local.pitch),LASER.turnRate*dt);
+    assert.ok(Math.abs(s.local.yaw)>1,'laser keeps normal mouse turn speed');assert.ok(Math.abs(s.local.pitch)<=1.37);
     for(let i=1;i<=8*fps;i++) {
       s.update(dt,all);
-      assert.deepEqual(s.local.position,p);assert.equal(s.local.moveSpeed,0);
+      assert.ok(Math.hypot(s.local.position.x-p.x,s.local.position.z-p.z)>0 || s.local.position.y!==p.y,'laser channel remains mobile');
       assert.equal(Boolean(s.laser),i<8*fps);
     }
-    near(Math.hypot(s.local.yaw,s.local.pitch),LASER.turnRate*(8+dt));
+    assert.ok(Math.abs(s.local.yaw)>100,'channel retains full mouse sensitivity');assert.ok(Math.abs(s.local.pitch)<=1.37);
     assert.equal(s.local.weaponId,'vanguard');assert.equal(s.inventory.vanguard.ammo,21);
     assert.equal(s.castSequence+s.slashSequence,0);assert.equal(beam.tick,40);
     near(s.laserCooldown,LASER.cooldown);
@@ -114,7 +114,7 @@ test('F catches up after a hitch, tests height, has no rear hits and cannot farm
   const t=setup();t.local.pitch=1;t.bots=[bot(1,0,1)];t.step(0,{laser:true});t.step(2);
   assert.equal(t.bots[0].health,100);t.respawn([]);assert.ok(!t.laser);near(t.laserCooldown,16);
   t.step(16);t.local.onGround=false;t.local.position.y=2;t.local.verticalVelocity=6;
-  t.update(.05,{laser:true,jump:true});t.update(.05,{forward:true});near(t.local.position.y,2);
+    t.update(.05,{laser:true,jump:true});t.update(.05,{forward:true});assert.notEqual(t.local.position.y,2);
 });
 
 test('tap, shortcut suppression, button and blur for both new skills',()=>{

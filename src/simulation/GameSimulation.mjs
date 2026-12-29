@@ -18,12 +18,12 @@ export class GameSimulation {
     this.onEvent = onEvent;
     this.time = 0; this.matchTime = 600; this.started = false;
     this.local = { name: 'RAVEN-07', position: {...SPAWN}, yaw: 0, pitch: 0, health: 100, armor: 60, kills: 0, deaths: 0, coins: 0, level: 1, xp: 0, alive: true, weaponId: 'vanguard', reload: 0, verticalVelocity: 0, onGround: true, fireCooldown: 0, damageFlash: 0 };
-    this.inventory = { vanguard: { ammo: 30, reserve: 90 }, wraith: { ammo: 12, reserve: 48 } };
+    this.inventory = { vanguard: { ammo: 30, reserve: 90 }, wraith: { ammo: 12, reserve: 48 }, knife:{ammo:Infinity,reserve:0} };
     this.casts = new Map();
     this.slashes=new Map(); this.lasers=new Map(); this.cover=createCover();
     this.terrain=TERRAIN;
     this.combatNet=new CombatState();
-    this.slashCooldown=0; this.laserCooldown=0;
+    this.slashCooldown=0; this.laserCooldown=0;this.meleeCooldown=0;
     this.slashSequence=0; this.laserSequence=0;
     this.fireballCooldown = 0;
     this.castSequence = 0;
@@ -72,7 +72,7 @@ export class GameSimulation {
   get slash() { return this.slashes.get('self'); }
   getSnapshot() {
     const {name,position,yaw,pitch,health,weaponId,kills,alive,coins,level,xp}=this.local;
-    const own=this.casts.get('self');
+    const own=[...this.casts.values()].filter(c=>c.owner==='self').sort((a,b)=>b.sequence-a.sequence)[0];
     return {name,position:{...position},yaw,pitch,health,weaponId,kills,alive,coins,level,xp,wave:this.wave,
       combat:this.combatNet.pack(this),
       fireball:own ? {sequence:own.sequence,launch:own.launch,age:own.age} : null,
@@ -125,20 +125,22 @@ export class GameSimulation {
     if (input.toggleMap) this.fullMap=!this.fullMap;
     const Fstats=this.skillStats('F'),Estats=this.skillStats('E'),Qstats=this.skillStats('Q');
     const startLaser=input.laser && !this.lastLaser && !this.laser && this.local.alive && (this.noCooldown || this.laserCooldown<=elapsed+1e-7);
-    const locked=Boolean(this.laser || startLaser);
-    const startSlash=input.slash && !this.lastSlash && !locked;
+    const channeling=Boolean(this.laser || startLaser);
+    const startSlash=input.slash && !this.lastSlash && !channeling;
     this.lastLaser=Boolean(input.laser);this.lastSlash=Boolean(input.slash);
-    turn(this.local,input.look,elapsed,locked);
-    if (locked) {
-      this.local.moveSpeed=0;this.local.verticalVelocity=0;
+    turn(this.local,input.look,elapsed,false);
+    if (channeling) {
+      // F is now a mobile channel: movement and normal mouse aim are allowed, but guns/other skills stay locked.
+      this.updateMovement(dt,input);
       this.lastJump=Boolean(input.jump);
     } else {
       if (input.weapon1 && this.lastWeapon !== 'Digit1') this.switchWeapon('vanguard', events);
       if (input.weapon2 && this.lastWeapon !== 'Digit2') this.switchWeapon('wraith', events);
+      if (input.weapon3 && this.lastWeapon !== 'Digit3') this.switchWeapon('knife', events);
       if (input.reload && !this.lastReload) this.beginReload(events);
       this.updateMovement(dt, input);
     }
-    this.lastWeapon = input.weapon1 ? 'Digit1' : input.weapon2 ? 'Digit2' : null;
+    this.lastWeapon = input.weapon1 ? 'Digit1' : input.weapon2 ? 'Digit2' : input.weapon3 ? 'Digit3' : null;
     this.lastReload=Boolean(input.reload);
     this.advanceSkills(elapsed,events);
     // Inputs describe the end of the elapsed interval, not the beginning of a slow frame.
@@ -153,15 +155,17 @@ export class GameSimulation {
       this.slashes.set('self',wave);this.slashCooldown=this.noCooldown?0:Estats.cooldown;
       events.push({type:'slash-cast',attack:wave});
     }
-    this.tryCast(input.cast,events,locked);
-    if (!locked) {
+    this.tryCast(input.cast,events,channeling);
+    if (!channeling) {
       if (this.local.reload > 0) { this.local.reload = Math.max(0, this.local.reload - dt); if (this.local.reload === 0) this.finishReload(events); }
+      else if(this.local.weaponId==='knife' && (input.firePressed||input.heavy)) this.tryMelee(Boolean(input.heavy),events);
       else if (input.fire) this.tryFire(events);
     }
     this.local.spawnProtection=Math.max(0,(this.local.spawnProtection||0)-dt);
     this.updateBots(dt, events);
     this.local.damageFlash = Math.max(0, this.local.damageFlash - dt);
     this.local.fireCooldown = Math.max(0, this.local.fireCooldown - dt);
+    this.meleeCooldown=Math.max(0,this.meleeCooldown-dt);
     return events;
   }
   advanceSkills(elapsed,events) {
@@ -191,6 +195,7 @@ export class GameSimulation {
   }
   stepAttack(a,dt,events) {
     const mine=a.owner==='self';
+    if(a.kind==='laser' && mine)a.origin={...this.local.position,y:this.local.position.y+EYE_HEIGHT};
     const targets=mine ? this.bots : a.eliminated ? [] : [this.local];
     const hit=(t,damage,point,tick)=>{
       if (mine) return this.damageBot(t,damage,point,events,a.kind);
@@ -230,8 +235,8 @@ export class GameSimulation {
     const trigger=pressed && !this.lastCastKey && !locked;
     this.lastCastKey=Boolean(pressed);
     if (!trigger || !this.local.alive || (!this.noCooldown && this.fireballCooldown>0)) return;
-    const cast=makeCast(this.local,++this.castSequence,'self',0,this.occluders);
-    this.casts.set('self',cast);
+    const sequence=++this.castSequence,cast=makeCast(this.local,sequence,'self',0,this.occluders);
+    this.casts.set(this.casts.has('self')?`self#${sequence}`:'self',cast);
     this.confirmedTick=-1;this.confirmedKill=false;
     this.fireballCooldown=this.noCooldown?0:this.skillStats('Q').cooldown;
     events.push({type:'fireball-cast',cast});
@@ -278,7 +283,7 @@ export class GameSimulation {
     const type=this.chooseMonsterType(),base=ROGUE.monster[type],hp=base.hp*monsterMultiplier(this.wave,'hp');
     const id=`monster-${++this.monsterSequence}`,position={x:point.x,y:1,z:point.z};
     position.y=1+terrainHeightAt(position.x,position.z,0,this.terrain);
-    const monster={id,monsterType:type,spawned:true,home:{...position},position,health:hp,maxHealth:hp,alive:true,
+    const monster={id,monsterType:type,animation:'idle',attackAnim:0,spawned:true,home:{...position},position,health:hp,maxHealth:hp,alive:true,
       phase:this.monsterSequence*.73,respawn:0,lastAttack:0,attackCooldown:base.interval,verticalVelocity:0,onGround:true,
       gold:base.gold,xp:base.xp,moveSpeed:base.speed* (this.wave>ROGUE.spawn.speedCapWave ? 1 : 1+.02*(this.wave-1)),stuck:0,steer:1};
     if(this.wave>ROGUE.spawn.speedCapWave){const post=this.wave-ROGUE.spawn.speedCapWave;monster.health*=1.08**post;monster.maxHealth=monster.health;monster.damageMultiplier=1.06**post;}
@@ -331,7 +336,7 @@ export class GameSimulation {
   beginReload(events) { const mag = this.inventory[this.local.weaponId]; if (this.laser || this.local.reload > 0 || mag.ammo >= this.weapon.magSize || mag.reserve <= 0) return; this.local.reload = RELOAD_SECONDS; events.push({ type: 'reload-start' }); }
   finishReload(events) { const mag = this.inventory[this.local.weaponId]; const needed = this.weapon.magSize - mag.ammo; const loaded = Math.min(needed, mag.reserve); mag.ammo += loaded; mag.reserve -= loaded; events.push({ type: 'reload-finish' }); }
   tryFire(events) {
-    if (this.laser) return;
+    if (this.laser || this.local.weaponId==='knife') return;
     const mag = this.inventory[this.local.weaponId]; if (this.local.fireCooldown > 0) return;
     if (mag.ammo <= 0) { this.beginReload(events); return; }
     mag.ammo -= 1; this.local.fireCooldown = this.weapon.fireInterval;
@@ -343,6 +348,13 @@ export class GameSimulation {
       this.damageBot(bot,this.weapon.damage,hit.point,events);
     } else if (hit?.entityId.startsWith('remote-')) { events.push({ type: 'remote-hit', entityId: hit.entityId, point: hit.point, damage: this.weapon.damage }); }
     if (mag.ammo === 0) this.beginReload(events);
+  }
+  tryMelee(heavy,events) {
+    if(this.meleeCooldown>0 || !this.local.alive)return;
+    const range=heavy?3.35:3.05,damage=heavy?58:34,d=this.forwardVector();let target=null,best=range;
+    for(const bot of this.bots)if(bot.alive){const dx=bot.position.x-this.local.position.x,dz=bot.position.z-this.local.position.z,along=dx*d.x+dz*d.z,side=dx*(-d.z)+dz*d.x;const dist=Math.hypot(dx,dz);if(along>0&&along<range&&Math.abs(side)<.95&&dist<best&&!blocked({...this.local.position,y:this.local.position.y+1},{...bot.position,y:bot.position.y+1},this.occluders)){target=bot;best=dist;}}
+    this.meleeCooldown=heavy?1.15:.48;events.push({type:'melee-swing',heavy});
+    if(target)this.damageBot(target,damage,{x:target.position.x,y:target.position.y+1,z:target.position.z},events,heavy?'knife-heavy':'knife');
   }
   findHit(origin, direction) {
     const candidates = [];
@@ -379,11 +391,12 @@ export class GameSimulation {
       if(bot.stuck>.28 && bot.onGround){bot.verticalVelocity=MOTION.jump;bot.onGround=false;bot.steer*=-1;bot.stuck=0;}
       updateVertical(bot,dt,this.terrain);delete bot.position.onGround;
       bot.lastAttack-=dt;
+      bot.attackAnim=Math.max(0,(bot.attackAnim||0)-dt);bot.animation=bot.attackAnim>0?'attack':(progress/dt>5?'run':progress>.005?'move':'idle');
       if (ranged && distance<=base.range && bot.lastAttack<=0 && !blocked(
-        {...bot.position,y:bot.position.y+1},{...this.local.position,y:this.local.position.y+.7},this.occluders)){this.spawnAcid(bot,events);bot.lastAttack=base.interval;continue;}
+        {...bot.position,y:bot.position.y+1},{...this.local.position,y:this.local.position.y+.7},this.occluders)){this.spawnAcid(bot,events);bot.lastAttack=base.interval;bot.attackAnim=.35;bot.animation='attack';continue;}
       if (!ranged && (distance>=base.meleeRange || bot.lastAttack>0 || !this.local.alive || blocked(
         {...bot.position,y:bot.position.y+.85},{...this.local.position,y:this.local.position.y+.85},this.occluders))) continue;
-      bot.lastAttack=base.interval;this.damagePlayer(base.damage*(bot.damageMultiplier||1),bot.id,events);
+      bot.lastAttack=base.interval;bot.attackAnim=.35;bot.animation='attack';this.damagePlayer(base.damage*(bot.damageMultiplier||1),bot.id,events);
     }
   }
   respawn(events) {
@@ -391,6 +404,7 @@ export class GameSimulation {
     this.local.deaths += 1;
     Object.assign(this.local, {health:100, armor:60, spawnProtection:2.5, position:{...SPAWN}, alive:true, yaw:0,
       pitch:0, reload:0, verticalVelocity:0, moveSpeed:0, onGround:true, fireCooldown:0});
+    this.meleeCooldown=0;
     events.push({ type:'respawn' });
   }
 }

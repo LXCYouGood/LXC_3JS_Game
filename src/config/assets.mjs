@@ -28,4 +28,5 @@ export const reloadProgress = left => left > 0 ? Math.max(0, 1 - left / RELOAD_S
 export const WEAPONS = Object.freeze({
   vanguard: { id: 'vanguard', name: 'VANGUARD', ammoType: '5.56 NATO', magSize: 30, reserve: 90, fireInterval: 0.105, damage: 34, spread: .018, range: 95 },
   wraith: { id: 'wraith', name: 'WRAITH', ammoType: '9MM', magSize: 12, reserve: 48, fireInterval: .24, damage: 46, spread: .008, range: 70 },
+  knife: { id:'knife', name:'CARVER', ammoType:'MELEE', magSize:Infinity, reserve:0, fireInterval:.42, damage:34, spread:0, range:3.1 },
 });
