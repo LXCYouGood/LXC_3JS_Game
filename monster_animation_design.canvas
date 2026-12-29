@@ -1,0 +1,126 @@
+{
+  "meta": {
+    "canvasId": "9b3be6f1-8cac-4381-9fe1-38f2144c905b",
+    "name": "MONSTER // Animation Design",
+    "createdAt": "2026-12-29T09:31:33.097Z",
+    "updatedAt": "2026-12-29T09:31:51.642Z",
+    "nodeCount": 6,
+    "edgeCount": 0,
+    "schemaVersion": "1",
+    "source": "agent"
+  },
+  "canvas": {
+    "id": "9b3be6f1-8cac-4381-9fe1-38f2144c905b",
+    "title": "MONSTER // Animation Design",
+    "createdAt": "2026-12-29T09:31:33.097Z",
+    "updatedAt": "2026-12-29T09:31:51.642Z",
+    "nodes": [
+      {
+        "id": "text-1798536711203-0",
+        "type": "text",
+        "title": "角色总览",
+        "position": {
+          "x": 80,
+          "y": 80
+        },
+        "width": 420,
+        "height": 190,
+        "metadata": {
+          "content": "MONSTER // RUNNER\n三类可替换角色：Crawler 近战、Acid Spitter 远程、Brute 特殊。\n当前代码已接入程序化高细节模型，后续可按本画板替换 rigged GLB。",
+          "status": "success",
+          "fontSize": 14
+        }
+      },
+      {
+        "id": "text-1798536711203-1",
+        "type": "text",
+        "title": "Crawler 状态机",
+        "position": {
+          "x": 560,
+          "y": 80
+        },
+        "width": 420,
+        "height": 240,
+        "metadata": {
+          "content": "IDLE：呼吸起伏、头部微摆、腿部收拢\nMOVE：低速交替步态，身体前倾\nRUN：高速腿部摆幅，身体压低，速度反馈加大\nATTACK：头部前探、身体扭转、攻击窗口 0.35s\n状态由 actor.animation 驱动。",
+          "status": "success",
+          "fontSize": 14
+        }
+      },
+      {
+        "id": "text-1798536711203-2",
+        "type": "text",
+        "title": "Acid Spitter 状态机",
+        "position": {
+          "x": 1040,
+          "y": 80
+        },
+        "width": 420,
+        "height": 240,
+        "metadata": {
+          "content": "IDLE：绿色酸囊脉动\nMOVE：保持 9~16m 距离，边走边瞄准\nRUN：被玩家逼近时后撤加速\nATTACK：酸囊抬起，吐出绿色酸液弹，2.2s 攻击间隔\n酸液会被地形与掩体遮挡。",
+          "status": "success",
+          "fontSize": 14
+        }
+      },
+      {
+        "id": "text-1798536711203-3",
+        "type": "text",
+        "title": "Brute 状态机",
+        "position": {
+          "x": 1520,
+          "y": 80
+        },
+        "width": 420,
+        "height": 220,
+        "metadata": {
+          "content": "IDLE：肩背起伏，头顶尖刺微晃\nMOVE：重踏追击\nRUN：高血量特殊怪加速接近\nATTACK：大幅前探重击，1.8s 攻击间隔\n击杀奖励 2 金币，HP 随波次成长。",
+          "status": "success",
+          "fontSize": 14
+        }
+      },
+      {
+        "id": "text-1798536711203-4",
+        "type": "text",
+        "title": "动画验收清单",
+        "position": {
+          "x": 80,
+          "y": 360
+        },
+        "width": 420,
+        "height": 210,
+        "metadata": {
+          "content": "✓ 怪物不再使用旧人形操作员模型\n✓ 所有怪物受地形高度约束，不悬浮\n✓ 高台/桥下追逐共用 Terrain.mjs 碰撞\n✓ 近战与远程攻击拥有不同演出\n✓ 后续真实 GLB 需保留 idle / move / run / attack 动画命名",
+          "status": "success",
+          "fontSize": 14
+        }
+      },
+      {
+        "id": "text-1798536711203-5",
+        "type": "text",
+        "title": "当前工程接线",
+        "position": {
+          "x": 560,
+          "y": 400
+        },
+        "width": 420,
+        "height": 190,
+        "metadata": {
+          "content": "src/render/SceneView.mjs\ncreateMonsterActor(type)\nsyncActor(... actor.animation ...)\n\nsrc/simulation/GameSimulation.mjs\nbot.animation = idle / move / run / attack\nacidShots = 酸液投射物状态",
+          "status": "success",
+          "fontSize": 14
+        }
+      }
+    ],
+    "connections": [],
+    "chatSessions": [],
+    "activeChatId": null,
+    "backgroundMode": "lines",
+    "showImageInfo": false,
+    "viewport": {
+      "x": 0,
+      "y": 0,
+      "k": 1
+    }
+  }
+}
