@@ -5,9 +5,10 @@ import { LASER, SLASH } from '../config/abilities.mjs';
 import { advanceLaser, advanceSlash, attack, forward, trace, turn } from './Abilities.mjs';
 import { advanceCover, blocked, createCover, moveSolid, splash, strike } from './Cover.mjs';
 import { CombatState } from '../net/CombatState.mjs';
-import { SPAWN, TARGETS, MOTION, validPosition } from '../config/arena.mjs';
+import { SPAWN, TARGETS, MOTION, MONSTER_SPAWNS, validPosition } from '../config/arena.mjs';
 import { TERRAIN } from '../config/arena.mjs';
-import { updateVertical } from './Terrain.mjs';
+import { terrainHeightAt, updateVertical } from './Terrain.mjs';
+import { ROGUE, monsterMultiplier, spawnInterval, upgradeCost, skillMultiplier, waveFor, xpToNext } from '../config/roguelike.mjs';
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const length2D = (x, z) => Math.hypot(x, z);
@@ -16,7 +17,7 @@ export class GameSimulation {
   constructor({ onEvent }) {
     this.onEvent = onEvent;
     this.time = 0; this.matchTime = 600; this.started = false;
-    this.local = { name: 'RAVEN-07', position: {...SPAWN}, yaw: 0, pitch: 0, health: 100, armor: 60, kills: 0, deaths: 0, alive: true, weaponId: 'vanguard', reload: 0, verticalVelocity: 0, onGround: true, fireCooldown: 0, damageFlash: 0 };
+    this.local = { name: 'RAVEN-07', position: {...SPAWN}, yaw: 0, pitch: 0, health: 100, armor: 60, kills: 0, deaths: 0, coins: 0, level: 1, xp: 0, alive: true, weaponId: 'vanguard', reload: 0, verticalVelocity: 0, onGround: true, fireCooldown: 0, damageFlash: 0 };
     this.inventory = { vanguard: { ammo: 30, reserve: 90 }, wraith: { ammo: 12, reserve: 48 } };
     this.casts = new Map();
     this.slashes=new Map(); this.lasers=new Map(); this.cover=createCover();
@@ -35,19 +36,44 @@ export class GameSimulation {
     this.confirmedTick = -1;
     this.confirmedKill = false;
     this.remotePlayers = new Map(); this.lastJump = false; this.lastReload = false; this.lastWeapon = null;
-    this.bots = TARGETS.map(([x,y,z],index)=>({id:`target-${index+1}`,home:{x,y,z},position:{x,y,z},
-      health:100,alive:true,phase:index*1.7,respawn:0,lastAttack:(index%4)*.5}));
+    this.bots=[];this.acidShots=new Map();this.monsterSequence=0;this.spawnEnabled=false;this.spawnClock=0;
+    this.totalMonsterKills=0;this.wave=1;this.paused=false;this.noCooldown=false;
+    this.skillUpgrades={Q:{damage:0,cooldown:0,range:0},E:{damage:0,cooldown:0,range:0},F:{damage:0,cooldown:0,range:0}};
     this.fullMap=false;this.beacons=new Set();
   }
   start(name) { this.local.name = name || this.local.name; this.started = true; }
   get weapon() { return WEAPONS[this.local.weaponId]; }
   get occluders() { return [...this.cover,...this.terrain]; }
+  get xpNext() { return xpToNext(this.local.level); }
+  skillStats(kind) {
+    const u=this.skillUpgrades[kind]||{damage:0,cooldown:0,range:0},d=skillMultiplier(u.damage,'damage');
+    if(kind==='Q') return {damage:FIREBALL.blastDamage*d,burnDamage:FIREBALL.burnDamage*d,
+      cooldown:FIREBALL.cooldown*skillMultiplier(u.cooldown,'cooldown'),range:FIREBALL.burnRadius*skillMultiplier(u.range,'range'),blastRadius:FIREBALL.blastRadius*skillMultiplier(u.range,'range')};
+    if(kind==='E') return {...SLASH,damage:SLASH.damage*d,cooldown:SLASH.cooldown*skillMultiplier(u.cooldown,'cooldown'),
+      range:SLASH.range*skillMultiplier(u.range,'range'),width:SLASH.width*skillMultiplier(u.range,'range')};
+    const f=skillMultiplier(u.damage,'damage');return {...LASER,damage:LASER.damage*f,cooldown:LASER.cooldown*skillMultiplier(u.cooldown,'cooldown'),
+      range:LASER.range*skillMultiplier(u.range,'range'),width:LASER.width*skillMultiplier(u.range,'range')};
+  }
+  togglePause() { this.paused=!this.paused;return [{type:'pause-toggle',paused:this.paused}]; }
+  buyUpgrade(skill,stat) {
+    if(!this.paused || !this.skillUpgrades[skill]?.hasOwnProperty(stat)) return [];
+    const level=this.skillUpgrades[skill][stat];if(level>=ROGUE.maxSkillLevel)return [];
+    const cost=upgradeCost(skill,stat,level);if(this.local.coins<cost)return [{type:'upgrade-failed',skill,stat,cost}];
+    this.local.coins-=cost;this.skillUpgrades[skill][stat]++;return [{type:'upgrade',skill,stat,level:level+1,cost}];
+  }
+  grantXp(amount,events) {
+    if(!amount)return;
+    this.local.xp+=amount;
+    while(this.local.level<ROGUE.maxLevel && this.local.xp>=this.xpNext) {
+      this.local.xp-=this.xpNext;this.local.level++;events.push({type:'level-up',level:this.local.level});
+    }
+  }
   get laser() { return this.lasers.get('self'); }
   get slash() { return this.slashes.get('self'); }
   getSnapshot() {
-    const {name,position,yaw,pitch,health,weaponId,kills,alive}=this.local;
+    const {name,position,yaw,pitch,health,weaponId,kills,alive,coins,level,xp}=this.local;
     const own=this.casts.get('self');
-    return {name,position:{...position},yaw,pitch,health,weaponId,kills,alive,
+    return {name,position:{...position},yaw,pitch,health,weaponId,kills,alive,coins,level,xp,wave:this.wave,
       combat:this.combatNet.pack(this),
       fireball:own ? {sequence:own.sequence,launch:own.launch,age:own.age} : null,
       burnReport:this.skillTime<this.reportUntil ? this.burnReport : null};
@@ -91,9 +117,14 @@ export class GameSimulation {
   forwardVector() { return forward(this.local); }
   update(dt, input, elapsed=dt) {
     if (!this.started) return [];
-    const events = []; this.time += dt; this.matchTime = Math.max(0, this.matchTime - dt);
+    const events = [];
+    if (input.toggleNoCooldown) {this.noCooldown=!this.noCooldown;events.push({type:'cheat-toggle',enabled:this.noCooldown});}
+    if (input.togglePause) {this.paused=!this.paused;events.push({type:'pause-toggle',paused:this.paused});}
+    if(this.paused)return events;
+    this.time += dt; this.matchTime = Math.max(0, this.matchTime - dt);
     if (input.toggleMap) this.fullMap=!this.fullMap;
-    const startLaser=input.laser && !this.lastLaser && !this.laser && this.local.alive && this.laserCooldown<=elapsed+1e-7;
+    const Fstats=this.skillStats('F'),Estats=this.skillStats('E'),Qstats=this.skillStats('Q');
+    const startLaser=input.laser && !this.lastLaser && !this.laser && this.local.alive && (this.noCooldown || this.laserCooldown<=elapsed+1e-7);
     const locked=Boolean(this.laser || startLaser);
     const startSlash=input.slash && !this.lastSlash && !locked;
     this.lastLaser=Boolean(input.laser);this.lastSlash=Boolean(input.slash);
@@ -113,13 +144,13 @@ export class GameSimulation {
     // Inputs describe the end of the elapsed interval, not the beginning of a slow frame.
     if (startLaser && this.local.alive) {
       this.local.reload=0;
-      const beam=attack('laser',this.local,++this.laserSequence);
+      const beam=attack('laser',this.local,++this.laserSequence,'self',0,Fstats);
       this.lasers.set('self',beam);
       this.stepAttack(beam,0,events);
       events.push({type:'laser-cast',attack:beam});
-    } else if (startSlash && this.slashCooldown===0 && this.local.alive) {
-      const wave=attack('slash',this.local,++this.slashSequence);
-      this.slashes.set('self',wave);this.slashCooldown=SLASH.cooldown;
+    } else if (startSlash && (this.noCooldown || this.slashCooldown===0) && this.local.alive) {
+      const wave=attack('slash',this.local,++this.slashSequence,'self',0,Estats);
+      this.slashes.set('self',wave);this.slashCooldown=this.noCooldown?0:Estats.cooldown;
       events.push({type:'slash-cast',attack:wave});
     }
     this.tryCast(input.cast,events,locked);
@@ -127,6 +158,7 @@ export class GameSimulation {
       if (this.local.reload > 0) { this.local.reload = Math.max(0, this.local.reload - dt); if (this.local.reload === 0) this.finishReload(events); }
       else if (input.fire) this.tryFire(events);
     }
+    this.local.spawnProtection=Math.max(0,(this.local.spawnProtection||0)-dt);
     this.updateBots(dt, events);
     this.local.damageFlash = Math.max(0, this.local.damageFlash - dt);
     this.local.fireCooldown = Math.max(0, this.local.fireCooldown - dt);
@@ -139,8 +171,7 @@ export class GameSimulation {
       const dt=busy ? Math.min(elapsed,.05) : elapsed;
       const start=events.length;
       advanceCover(this.cover,dt,this.local,this.remotePlayers,this.bots,events);
-      this.slashCooldown=this.slashCooldown<=dt+1e-7 ? 0 : this.slashCooldown-dt;
-      this.laserCooldown=this.laserCooldown<=dt+1e-7 ? 0 : this.laserCooldown-dt;
+      if(!this.noCooldown){this.slashCooldown=this.slashCooldown<=dt+1e-7 ? 0 : this.slashCooldown-dt;this.laserCooldown=this.laserCooldown<=dt+1e-7 ? 0 : this.laserCooldown-dt;}
       this.advanceFireballs(dt,events);
       for (const table of [this.slashes,this.lasers]) for (const [id,a] of table) {
         if (this.stepAttack(a,dt,events)) continue;
@@ -178,7 +209,7 @@ export class GameSimulation {
     if (!this.laser) return;
     this.combatNet.ended={sequence:this.laser.sequence,age:this.laser.age};
     this.lasers.delete('self');
-    this.laserCooldown=LASER.cooldown;
+    this.laserCooldown=this.noCooldown?0:this.skillStats('F').cooldown;
     events.push({type:'laser-end'});
   }
   updateFireballs(elapsed, pressed, events) {
@@ -198,14 +229,15 @@ export class GameSimulation {
   tryCast(pressed,events,locked) {
     const trigger=pressed && !this.lastCastKey && !locked;
     this.lastCastKey=Boolean(pressed);
-    if (!trigger || !this.local.alive || this.fireballCooldown>0) return;
+    if (!trigger || !this.local.alive || (!this.noCooldown && this.fireballCooldown>0)) return;
     const cast=makeCast(this.local,++this.castSequence,'self',0,this.occluders);
     this.casts.set('self',cast);
     this.confirmedTick=-1;this.confirmedKill=false;
-    this.fireballCooldown=FIREBALL.cooldown;
+    this.fireballCooldown=this.noCooldown?0:this.skillStats('Q').cooldown;
     events.push({type:'fireball-cast',cast});
   }
   firePulse(cast,damage,tick,events) {
+    if(cast.owner==='self'){const q=this.skillStats('Q');damage=tick===0?q.damage:q.burnDamage;}
     if (tick===0) events.push({type:'fireball-burst',cast});
     if (cast.owner!=='self') {
       if (cast.eliminated || !this.local.alive || !inFire(cast.path,this.local.position,tick===0)) return;
@@ -219,7 +251,7 @@ export class GameSimulation {
       return;
     }
     for (const bot of this.bots) {
-      if (!bot.alive || !inFire(cast.path,bot.position,tick===0)) continue;
+       if (!bot.alive || !inFire(cast.path,bot.position,tick===0,this.skillStats('Q').range-FIREBALL.burnRadius)) continue;
       const {x,y,z}=bot.position;
       this.damageBot(bot,damage,{x,y:y+.42,z},events,'fireball');
     }
@@ -230,8 +262,56 @@ export class GameSimulation {
     bot.health=Math.max(0,bot.health-damage);
     events.push({type:'hit',entityId:bot.id,point,damage,source});
     if (bot.health>0) return;
-    bot.alive=false; bot.respawn=2.4; this.local.kills++;
-    events.push({type:'kill',entityId:bot.id,source});
+    bot.alive=false; bot.respawn=2.4; bot.deathTimer=1.15; this.local.kills++;
+    if(this.spawnEnabled && bot.spawned){this.local.coins+=bot.gold;this.grantXp(bot.xp,events);this.totalMonsterKills++;this.wave=waveFor(this.totalMonsterKills);}
+    events.push({type:'kill',entityId:bot.id,source,coins:this.spawnEnabled&&bot.spawned?bot.gold:0,monsterType:bot.monsterType});
+  }
+  chooseMonsterType() {
+    const n=this.monsterSequence,w=this.wave;
+    if(w>=4 && n%10===0)return 'brute';
+    if(w>=2 && n%4===0)return 'acid';
+    return 'crawler';
+  }
+  spawnMonster(events) {
+    const far=MONSTER_SPAWNS.filter(p=>Math.hypot(p.x-this.local.position.x,p.z-this.local.position.z)>35);
+    const point=(far.length?far:MONSTER_SPAWNS)[this.monsterSequence%Math.max(1,(far.length?far:MONSTER_SPAWNS).length)];
+    const type=this.chooseMonsterType(),base=ROGUE.monster[type],hp=base.hp*monsterMultiplier(this.wave,'hp');
+    const id=`monster-${++this.monsterSequence}`,position={x:point.x,y:1,z:point.z};
+    position.y=1+terrainHeightAt(position.x,position.z,0,this.terrain);
+    const monster={id,monsterType:type,spawned:true,home:{...position},position,health:hp,maxHealth:hp,alive:true,
+      phase:this.monsterSequence*.73,respawn:0,lastAttack:0,attackCooldown:base.interval,verticalVelocity:0,onGround:true,
+      gold:base.gold,xp:base.xp,moveSpeed:base.speed* (this.wave>ROGUE.spawn.speedCapWave ? 1 : 1+.02*(this.wave-1)),stuck:0,steer:1};
+    if(this.wave>ROGUE.spawn.speedCapWave){const post=this.wave-ROGUE.spawn.speedCapWave;monster.health*=1.08**post;monster.maxHealth=monster.health;monster.damageMultiplier=1.06**post;}
+    this.bots.push(monster);events.push({type:'monster-spawn',entityId:id,monsterType:type,wave:this.wave});
+  }
+  updateSpawner(dt,events) {
+    if(!this.spawnEnabled)return;
+    this.wave=waveFor(this.totalMonsterKills);this.spawnClock-=dt;
+    const maxAlive=Math.min(80,Math.floor(ROGUE.spawn.maxAliveBase+this.wave*ROGUE.spawn.maxAlivePerWave));
+    if(this.spawnClock<=0 && this.bots.filter(b=>b.alive).length<maxAlive){this.spawnMonster(events);this.spawnClock=spawnInterval(this.wave);}
+  }
+  spawnAcid(bot,events) {
+    const dx=this.local.position.x-bot.position.x,dy=(this.local.position.y+.65)-(bot.position.y+1.1),dz=this.local.position.z-bot.position.z;
+    const len=Math.hypot(dx,dy,dz)||1,base=ROGUE.monster.acid;
+    this.acidShots.set(`${bot.id}-${this.time}`,{id:`acid-${bot.id}-${this.time}`,position:{x:bot.position.x,y:bot.position.y+1.1,z:bot.position.z},
+      velocity:{x:dx/len*16,y:dy/len*16,z:dz/len*16},life:3,damage:base.damage*(bot.damageMultiplier||1),owner:bot.id});
+    events.push({type:'acid-spit',entityId:bot.id});
+  }
+  damagePlayer(amount,source,events) {
+    if((this.local.spawnProtection||0)>0)return;
+    const scaled=amount;this.local.armor=Math.max(0,this.local.armor-scaled*.55);this.local.health=Math.max(0,this.local.health-scaled*.45);
+    this.local.damageFlash=.25;events.push({type:'damage',entityId:source,damage:scaled,source});
+    if(this.local.health<=0)this.respawn(events);
+  }
+  updateAcid(dt,events) {
+    for(const [id,shot] of this.acidShots){
+      const prev={...shot.position};shot.position.x+=shot.velocity.x*dt;shot.position.y+=shot.velocity.y*dt;shot.position.z+=shot.velocity.z*dt;shot.life-=dt;
+      if(blocked(prev,shot.position,this.occluders)){this.acidShots.delete(id);continue;}
+      if(Math.hypot(shot.position.x-this.local.position.x,shot.position.z-this.local.position.z)<.85 && Math.abs(shot.position.y-(this.local.position.y+.7))<1.6){
+        this.damagePlayer(shot.damage,'acid',events);events.push({type:'acid-hit',point:{...shot.position}});this.acidShots.delete(id);continue;
+      }
+      if(shot.life<=0)this.acidShots.delete(id);
+    }
   }
   updateMovement(dt, input) {
     const moveForward = Number.isFinite(input.moveForward) ? input.moveForward : ((input.forward ? 1 : 0) - (input.backward ? 1 : 0));
@@ -278,35 +358,38 @@ export class GameSimulation {
     return closest;
   }
   updateBots(dt, events) {
-    for (const bot of this.bots) {
+    this.updateSpawner(dt,events);this.updateAcid(dt,events);
+    for (let index=this.bots.length-1;index>=0;index--) {const bot=this.bots[index];
       if (!bot.alive) {
-        bot.respawn-=dt;
-        if (bot.respawn<=0) {
+        if(bot.spawned){bot.deathTimer-=dt;if(bot.deathTimer<=0)this.bots.splice(index,1);continue;}
+        bot.respawn-=dt;if (bot.respawn<=0) {
           bot.alive=true;bot.health=100;
           if (bot.home) Object.assign(bot.position,bot.home);
           events.push({type:'bot-respawn',entityId:bot.id});
         }
         continue;
       }
-      const home=bot.home ?? bot.position;
-      const sx=clamp(bot.position.x+Math.cos(this.time*.55+bot.phase)*dt*.65,home.x-2.5,home.x+2.5);
-      const sz=clamp(bot.position.z+Math.sin(this.time*.43+bot.phase)*dt*.5,home.z-2.5,home.z+2.5);
-      moveSolid(bot.position,sx-bot.position.x,sz-bot.position.z,this.cover,this.terrain);
-      const dx = this.local.position.x - bot.position.x, dz = this.local.position.z - bot.position.z; const distance = length2D(dx, dz);
+      bot.onGround ??=true;bot.verticalVelocity ??=0;const dx=this.local.position.x-bot.position.x,dz=this.local.position.z-bot.position.z,distance=length2D(dx,dz);
+      const base=ROGUE.monster[bot.monsterType||'crawler']||ROGUE.monster.crawler;const ranged=bot.monsterType==='acid';
+      const desired=ranged ? (distance<9?-1:distance>16?1:0) : (distance>base.meleeRange?1:0);
+      const len=distance||1;let mx=dx/len*desired*(bot.moveSpeed||base.speed)*dt,mz=dz/len*desired*(bot.moveSpeed||base.speed)*dt;
+      if(bot.stuck>0){const sideX=-dz/len*bot.steer,sideZ=dx/len*bot.steer;mx+=(sideX*.75*dt);mz+=(sideZ*.75*dt);}
+      const bx=bot.position.x,bz=bot.position.z;bot.position.onGround=bot.onGround;moveSolid(bot.position,mx,mz,this.cover,this.terrain);const progress=Math.hypot(bot.position.x-bx,bot.position.z-bz);
+      if(desired && progress<.01)bot.stuck+=dt;else bot.stuck=Math.max(0,bot.stuck-dt*.5);
+      if(bot.stuck>.28 && bot.onGround){bot.verticalVelocity=MOTION.jump;bot.onGround=false;bot.steer*=-1;bot.stuck=0;}
+      updateVertical(bot,dt,this.terrain);delete bot.position.onGround;
       bot.lastAttack-=dt;
-      if (distance>=25 || bot.lastAttack>0 || !this.local.alive || blocked(
-        {...bot.position,y:bot.position.y+.85},{...this.local.position,y:this.local.position.y+.85},this.occluders)) continue;
-      bot.lastAttack=2.8+bot.phase*.1;
-      const damage=distance<11 ? 7 : 3;
-      this.local.armor=Math.max(0,this.local.armor-damage*.55);this.local.health=Math.max(0,this.local.health-damage*.45);
-      this.local.damageFlash=.25;events.push({type:'damage',entityId:bot.id,damage});
-      if (this.local.health<=0) this.respawn(events);
+      if (ranged && distance<=base.range && bot.lastAttack<=0 && !blocked(
+        {...bot.position,y:bot.position.y+1},{...this.local.position,y:this.local.position.y+.7},this.occluders)){this.spawnAcid(bot,events);bot.lastAttack=base.interval;continue;}
+      if (!ranged && (distance>=base.meleeRange || bot.lastAttack>0 || !this.local.alive || blocked(
+        {...bot.position,y:bot.position.y+.85},{...this.local.position,y:this.local.position.y+.85},this.occluders))) continue;
+      bot.lastAttack=base.interval;this.damagePlayer(base.damage*(bot.damageMultiplier||1),bot.id,events);
     }
   }
   respawn(events) {
     this.stopLaser(events);
     this.local.deaths += 1;
-    Object.assign(this.local, {health:100, armor:60, position:{...SPAWN}, alive:true, yaw:0,
+    Object.assign(this.local, {health:100, armor:60, spawnProtection:2.5, position:{...SPAWN}, alive:true, yaw:0,
       pitch:0, reload:0, verticalVelocity:0, moveSpeed:0, onGround:true, fireCooldown:0});
     events.push({ type:'respawn' });
   }

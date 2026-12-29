@@ -14,7 +14,7 @@ const hud = new Hud();
 let sim = null; let client = null; let last = performance.now(); let network = { status: 'offline', ping: 0 };
 
 function makeSimulation(name) {
-  sim = new GameSimulation({ onEvent: () => {} }); sim.start(name); return sim;
+  sim = new GameSimulation({ onEvent: () => {} }); sim.start(name); sim.spawnEnabled=true; return sim;
 }
 
 hud.onStart(({ name, server }) => {
@@ -31,6 +31,8 @@ hud.onStart(({ name, server }) => {
 });
 hud.onSelectWeapon((id) => { if (sim) { const events = []; sim.switchWeapon(id, events); events.forEach(handleGameEvent); } });
 hud.onCast(key => { if (sim) {controls.queueSkill(key);if (key==='F') controls.lock();} });
+hud.onPause(()=>{if(sim)sim.togglePause().forEach(handleGameEvent);});
+hud.onUpgrade((skill,stat)=>{if(sim)sim.buyUpgrade(skill,stat).forEach(handleGameEvent);});
 
 function handleNetwork(event) {
   if (event.type === 'connecting') { network.status = 'connecting'; hud.setNetwork('CONNECTING', 'waiting'); return; }
@@ -56,10 +58,15 @@ function handleGameEvent(event) {
   if (['fireball-cast','laser-cast','slash-cast','laser-end'].includes(event.type)) client?.send({type:'state',state:sim.getSnapshot()});
   if (['hit','fireball-confirm','skill-confirm'].includes(event.type)) hud.showHit();
   if (event.type === 'kill') {
-    hud.addFeed(sim.local.name, event.remote ? 'OPERATOR' : 'TRAINING TARGET');
-    hud.toast(({fireball:'火球击杀',slash:'斩击击杀',laser:'激光击杀'})[event.source] ?? 'TARGET DOWN // +100', 1.4);
+    const victim=event.monsterType==='acid'?'ACID SPITTER':event.monsterType==='brute'?'SPECIAL BRUTE':event.remote?'OPERATOR':'TRAINING TARGET';
+    hud.addFeed(sim.local.name,victim);hud.toast(event.coins?`击杀 ${victim}　+${event.coins} ◈` : ({fireball:'火球击杀',slash:'斩击击杀',laser:'激光击杀'})[event.source] ?? 'TARGET DOWN',1.4);
   }
-  if (event.type === 'damage') hud.toast(`${event.source==='fireball'?'火焰灼伤':'受到伤害'} -${Math.ceil(event.damage)}`, .8);
+  if (event.type === 'level-up')hud.toast(`LEVEL ${event.level} // 进化完成`,1.4);
+  if (event.type === 'upgrade')hud.toast(`${event.skill} ${event.stat} 升级到 ${event.level}`,1);
+  if (event.type === 'upgrade-failed')hud.toast(`金币不足，需要 ${event.cost} ◈`,.8);
+  if (event.type === 'cheat-toggle')hud.toast(event.enabled?'技能冷却已关闭　Shift + K 再按一次恢复':'技能冷却已恢复',1.4);
+  if (event.type === 'pause-toggle')hud.toast(event.paused?'RUN PAUSED // TAB':'RUN RESUMED',.8);
+  if (event.type === 'damage') hud.toast(`${event.source==='fireball'?'火焰灼伤':event.source==='acid'?'酸液命中':'受到伤害'} -${Math.ceil(event.damage)}`, .8);
   if (event.type === 'respawn') hud.addFeed('SYSTEM', `${sim.local.name} 重新部署`);
   if (event.type === 'remote-hit') client?.sendHit({ point: event.point, target: event.entityId, damage: event.damage });
   if (event.type === 'shot') client?.sendFire({ ...event.shot, muzzle:view.getMuzzleWorldPosition() });
@@ -73,6 +80,7 @@ function frame(now) {
     view.updateCamera(sim.local, dt);
     view.syncBots(sim.bots, dt);
     view.syncRemote(sim.remotePlayers, dt);
+    view.syncAcid(sim.acidShots,dt);
     view.fireballs.sync(sim.casts);
     events.forEach(handleGameEvent);
     view.combat.sync(sim,camera,sim.laser ? view.getMuzzleWorldPosition() : null,dt);

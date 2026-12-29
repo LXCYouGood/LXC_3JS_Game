@@ -62,16 +62,17 @@ export function trace(p,d,range,boxes,beam=false) {
   return {block,distance,point:at(p,d,distance)};
 }
 
-export function attack(kind,pose,sequence,owner='self',age=0) {
+export function attack(kind,pose,sequence,owner='self',age=0,stats=null) {
   const launch={position:{...pose.position},yaw:pose.yaw,pitch:pose.pitch};
-  const a={kind,sequence,owner,launch,age,origin:{...pose.position,y:pose.position.y+EYE_HEIGHT},
+  const a={kind,sequence,owner,launch,age,stats,origin:{...pose.position,y:pose.position.y+EYE_HEIGHT},
     direction:forward(pose),hit:new Set()};
   if (kind==='slash') {
+    const S=stats||SLASH;
     a.origin.y-=.54;
     a.right={x:Math.cos(pose.yaw),y:0,z:-Math.sin(pose.yaw)};
     // Separate strips stop at cover, so clipping a corner doesn't erase the entire blade.
     a.lanes=Array.from({length:SLASH.lanes},(_,i)=>({
-      from:at(a.origin,a.right,SLASH.width*(i/(SLASH.lanes-1)-.5)),stop:SLASH.range,
+      from:at(a.origin,a.right,S.width*(i/(SLASH.lanes-1)-.5)),stop:S.range,
     }));
   } else a.tick=Math.floor((age+EPS)/LASER.tick);
   return a;
@@ -83,13 +84,13 @@ function coordinates(a,p) {
 }
 
 export function advanceSlash(a,dt,boxes,targets,onHit,onBlock) {
-  const prev=a.age*SLASH.speed;
+  const S=a.stats||SLASH,prev=a.age*S.speed;
   a.age+=dt;
-  const front=Math.min(SLASH.range,a.age*SLASH.speed);
+  const front=Math.min(S.range,a.age*S.speed);
   const impacts=new Map();
   for (const lane of a.lanes) {
-    if (lane.stop<SLASH.range) continue;
-    const hit=trace(lane.from,a.direction,SLASH.range,boxes);
+    if (lane.stop<S.range) continue;
+    const hit=trace(lane.from,a.direction,S.range,boxes);
     if (hit.distance>front+EPS || hit.distance+EPS<prev) continue;
     lane.stop=hit.distance;
     if (!hit.block || a.hit.has(hit.block.id)) continue;
@@ -101,38 +102,39 @@ export function advanceSlash(a,dt,boxes,targets,onHit,onBlock) {
     const {x,y,z,along}=coordinates(a,t.position);
     if (along<=0 || along+EPS<prev || along>front+EPS) continue;
     const side=x*a.right.x+z*a.right.z;
-    if (Math.abs(side)>SLASH.width/2 || x*x+y*y+z*z-along*along-side*side>1.25**2) continue;
-    const lane=a.lanes[Math.round((side/SLASH.width+.5)*(SLASH.lanes-1))];
+    if (Math.abs(side)>S.width/2 || x*x+y*y+z*z-along*along-side*side>1.25**2) continue;
+    const lane=a.lanes[Math.round((side/S.width+.5)*(SLASH.lanes-1))];
     if (along>lane.stop+EPS) continue;
     a.hit.add(t.id);
-    onHit(t,SLASH.damage,at(lane.from,a.direction,along),1);
+    onHit(t,S.damage,at(lane.from,a.direction,along),1);
   }
   for (const [block,points] of impacts) {
     a.hit.add(block.id);
     onBlock(block,SLASH.damage,points[points.length>>1]);
   }
-  return front+EPS<SLASH.range;
+  return front+EPS<S.range;
 }
 
 export function advanceLaser(a,dt,pose,boxes,targets,onHit,onBlock) {
+  const L=a.stats||LASER;
   a.direction=forward(pose);
-  a.age=Math.min(LASER.duration,a.age+dt);
-  a.end=trace(a.origin,a.direction,LASER.range,boxes,true);
-  const until=Math.floor((a.age+EPS)/LASER.tick);
+  a.age=Math.min(L.duration,a.age+dt);
+  a.end=trace(a.origin,a.direction,L.range,boxes,true);
+  const until=Math.floor((a.age+EPS)/L.tick);
   while (a.tick<until) {
     ++a.tick;
     for (const t of targets) {
       if (!t.alive || a.hit.has(t.id)) continue;
       const {x,y,z,along}=coordinates(a,t.position);
-      if (along<=0 || along>a.end.distance || x*x+y*y+z*z-along*along>(LASER.width/2)**2) continue;
-      onHit(t,LASER.damage,at(a.origin,a.direction,along),a.tick);
+      if (along<=0 || along>a.end.distance || x*x+y*y+z*z-along*along>(L.width/2)**2) continue;
+      onHit(t,L.damage,at(a.origin,a.direction,along),a.tick);
       if (!t.alive) a.hit.add(t.id);
     }
     // Finish the obstructed tick before opening a shot through the breach.
     if (a.end.block) {
-      onBlock(a.end.block,LASER.coverDamage,a.end.point);
-      if (!a.end.block.hp) a.end=trace(a.origin,a.direction,LASER.range,boxes,true);
+      onBlock(a.end.block,L.coverDamage,a.end.point);
+      if (!a.end.block.hp) a.end=trace(a.origin,a.direction,L.range,boxes,true);
     }
   }
-  return a.age+EPS<LASER.duration;
+  return a.age+EPS<L.duration;
 }

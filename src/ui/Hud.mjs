@@ -3,6 +3,7 @@ import { FIREBALL } from '../config/fireball.mjs';
 import { BARRIER, LASER, SLASH } from '../config/abilities.mjs';
 import { boxDistance } from '../simulation/Abilities.mjs';
 import { ARENA_SIZE, TERRAIN } from '../config/arena.mjs';
+import { ROGUE, upgradeCost } from '../config/roguelike.mjs';
 
 export class Hud {
   constructor() {
@@ -17,7 +18,11 @@ export class Hud {
     });
     this.el.weapon1.addEventListener('click', () => this.selectWeapon?.('vanguard')); this.el.weapon2.addEventListener('click', () => this.selectWeapon?.('wraith'));
     this.el.minimapContext = this.el.minimap.getContext('2d');
-    this.channel=document.getElementById('channel-info');this.coverInfo=document.getElementById('cover-info');
+    this.channel=document.getElementById('channel-info');this.coverInfo=document.getElementById('cover-info');this.coinButton=document.getElementById('coin-button');
+    this.rogueOverlay=document.getElementById('rogue-overlay');this.shopCoins=document.getElementById('shop-coins');this.shopXp=document.getElementById('shop-xp');this.cheatStatus=document.getElementById('cheat-status');
+    this.coinButton.addEventListener('click',()=>this.pause?.());
+    this.upgradeButtons=[...this.rogueOverlay.querySelectorAll('[data-upgrade]')];
+    this.upgradeButtons.forEach(button=>button.addEventListener('click',()=>{const [skill,stat]=button.dataset.upgrade.split(':');this.upgrade?.(skill,stat);}));
     for (const [id,key,title] of [
       ['fireball','Q',`火球 · 火海 ${FIREBALL.duration} 秒 · 冷却 ${FIREBALL.cooldown} 秒`],
       ['slash','E',`直线斩击 · 宽 ${SLASH.width} 米 · 冷却 ${SLASH.cooldown} 秒`],
@@ -38,6 +43,8 @@ export class Hud {
     this.castButton=this.fireball.button;this.castCount=this.fireball.count;
   }
   onCast(fn) { this.cast=fn; }
+  onUpgrade(fn) { this.upgrade=fn; }
+  onPause(fn) { this.pause=fn; }
   updateFireball(sim) {
     this.updateButton(this.castButton,this.castCount,'火球（Q）',sim.fireballCooldown,FIREBALL.cooldown,sim);
   }
@@ -54,11 +61,12 @@ export class Hud {
     button.setAttribute('aria-label',seconds ? `${name}，${active?'发射':'冷却'}剩余 ${seconds} 秒` : `${disabled?'暂不可用':'释放'}${name}`);
   }
   updateSkills(sim) {
-    this.updateFireball(sim);
+    const qs=sim.skillStats?.('Q')||FIREBALL,es=sim.skillStats?.('E')||SLASH,fs=sim.skillStats?.('F')||LASER;
+    this.updateButton(this.castButton,this.castCount,'火球（Q）',sim.fireballCooldown,qs.cooldown,sim);
     const {laser,slash}=this,beam=sim.laser;
-    this.updateButton(slash.button,slash.count,'直线斩击（E）',sim.slashCooldown,SLASH.cooldown,sim);
-    const left=beam?LASER.duration-beam.age:sim.laserCooldown;
-    this.updateButton(laser.button,laser.count,'持续激光（F）',left,beam?LASER.duration:LASER.cooldown,sim,Boolean(beam));
+    this.updateButton(slash.button,slash.count,'直线斩击（E）',sim.slashCooldown,es.cooldown,sim);
+    const left=beam?fs.duration-beam.age:sim.laserCooldown;
+    this.updateButton(laser.button,laser.count,'持续激光（F）',left,beam?fs.duration:fs.cooldown,sim,Boolean(beam));
     this.channel.hidden=!beam;
     if (beam) this.meter(this.channel,`锁定移动  /  慢速瞄准　${left.toFixed(1)} s`,left/LASER.duration);
     const p={...sim.local.position,y:sim.local.position.y+EYE_HEIGHT},d=sim.forwardVector();
@@ -102,11 +110,22 @@ export class Hud {
     const sampled = Number.isFinite(network.ping) && network.ping>0;
     el.pingGroup.style.display = sampled ? '' : 'none';
     if (sampled) el.hudPing.textContent = `${Math.round(network.ping)} ms`;
-    el.matchTimer.textContent = `${Math.floor(sim.matchTime / 60).toString().padStart(2,'0')}:${Math.floor(sim.matchTime % 60).toString().padStart(2,'0')}`;
+    el.matchTimer.textContent = sim.spawnEnabled ? '∞' : `${Math.floor(sim.matchTime / 60).toString().padStart(2,'0')}:${Math.floor(sim.matchTime % 60).toString().padStart(2,'0')}`;
+    document.getElementById('coin-value').textContent=local.coins;
+    document.getElementById('level-value').textContent=local.level;
+    document.getElementById('wave-value').textContent=String(sim.wave).padStart(2,'0');
+    this.updateRogueShop(sim);
     this.drawMap(sim);
     this.updateSkills(sim);
     el.damageVignette.classList.toggle('show',local.damageFlash>0);
     if (this.toastTimer > 0 && (this.toastTimer -= dt) <= 0) el.toast.classList.remove('show');
+  }
+  updateRogueShop(sim) {
+    this.rogueOverlay.hidden=!sim.paused;this.shopCoins.textContent=sim.local.coins;
+    this.shopXp.textContent=sim.local.level>=ROGUE.maxLevel ? 'MAX' : `${sim.local.xp} / ${sim.xpNext}`;
+    this.cheatStatus.textContent=sim.noCooldown?'技能冷却：无限（Shift + K 关闭）':'技能冷却：正常（Shift + K 开启）';
+    this.cheatStatus.style.color=sim.noCooldown?'#ffd36e':'';
+    for(const button of this.upgradeButtons){const [skill,stat]=button.dataset.upgrade.split(':'),level=sim.skillUpgrades[skill][stat],cost=level>=ROGUE.maxSkillLevel?0:upgradeCost(skill,stat,level);button.textContent=level>=ROGUE.maxSkillLevel?`${stat.toUpperCase()}  MAX  / 20`:`${stat.toUpperCase()}  LV ${level}/20　·　${cost} ◈`;button.disabled=!sim.paused||level>=ROGUE.maxSkillLevel||sim.local.coins<cost;}
   }
   drawMap(sim) {
     const ctx=this.el.minimapContext,size=168,span=sim.fullMap?ARENA_SIZE:84,scale=size/span;

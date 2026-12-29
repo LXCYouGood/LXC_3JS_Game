@@ -18,6 +18,7 @@ src/config/assets.mjs      稳定资源 ID、武器参数
 src/config/fireball.mjs    火球飞行、半径、伤害与技能时序
 src/config/abilities.mjs   斩击、激光、转速、掩体耐久和复原时间
 src/config/arena.mjs       掩体布局、围墙内缘和出生平台
+src/config/roguelike.mjs   1~100级、刷怪波次、怪物属性和技能升级价格公式
 src/simulation/Terrain.mjs 高台/连桥碰撞、落台和桥下通行
 src/simulation/Fireball.mjs 抛物线求交、范围遮挡和燃烧结算
 src/simulation/Abilities.mjs 斩击分段扫掠、激光跟随和体积求交
@@ -114,6 +115,21 @@ F 从按下的第一帧即优先于移动、跳跃、冲刺、射击、切枪、
 
 静态地形同时加入技能/火球/子弹射线遮挡列表，但不会进入可破坏掩体耐久或破坏协议；F 激光在高台侧面和桥底仍按真实体积截断。`M` 在 HUD 中切换中央 84 米近景小地图与完整 336 米全图，小地图绘制高台、桥、掩体、激光和远端靶点。
 
+### 3.9 无限肉鸽循环、怪物和成长
+
+`GameSimulation.spawnEnabled` 只在实际入口开启，单元测试仍可建立无刷怪的确定性战斗。开启后：
+
+- `spawnInterval(wave)=max(0.35, 2.5×0.965^(wave-1))`；最大同时存活数为 `10+floor(1.5×wave)`，封顶 80；
+- 每 4 个生成位开始出现 `acid`，每 10 个生成位且波次≥4 出现 `brute`，其余为 `crawler`；生成点位于四区外围，优先选择离玩家超过 35 米的位置；
+- crawler / brute 只近身攻击；acid 在 9～22 米保持距离并生成直线酸液投射物，酸液会被掩体/高台挡住；
+- 怪物移动共用 `Terrain.mjs`，被台阶卡住会侧向绕行并跳跃；每帧通过 `updateVertical` 重新落到真实地面，禁止飞天；玩家重生后 2.5 秒受保护，避免无限刷怪贴脸连死。
+
+怪物奖励固定为 crawler 1 金币、acid 2 金币、brute 2 金币；经验分别为 10 / 20 / 30。波次 1～57 按 4% HP、2.5% 伤害增长；第 57 波后刷怪频率不再加快，改为每波 HP +8%、伤害 +6%。
+
+玩家等级使用 `ceil(20×level^1.25)` 的下一级经验曲线，最高 100 级。Tab 进入 `UPGRADE MATRIX` 时 `GameSimulation.paused=true`，不推进刷怪、酸液、技能冷却、倒计时或怪物攻击；金币购买失败不扣款。Q/E/F 每项有伤害、冷却、范围三条独立 20 级分支，价格为 `ceil(base×growth^currentLevel)`：Q `(6,8,5)`、E `(8,10,7)`、F `(14,18,12)`，对应 growth `(1.10,1.12,1.08)`。
+
+`Shift+K` 只切换本机 `noCooldown` 标志，不写入联机快照。开启时 Q/E/F 冷却直接归零但仍保留技能输入边沿；再次按下恢复正常冷却。该开关用于本地调试和验收，不作为正式对局公平机制。
+
 ## 4. 联机匹配协议
 
 `server/server.mjs` 同时提供静态文件和 WebSocket Upgrade。服务监听 `0.0.0.0:8787`，房间容量为 2：
@@ -154,7 +170,7 @@ F 从按下的第一帧即优先于移动、跳跃、冲刺、射击、切枪、
 
 ## 7. 验收清单
 
-完整回归：`node --test tests/arena.test.mjs tests/presentation.test.mjs tests/fireball.test.mjs tests/abilities.test.mjs tests/fracture.test.mjs tests/fireball-network.test.mjs`。新增场地测试覆盖 336×336 面积、四区路线、四级跳台、桥下通行、落台高度、远端位置校验和垂直包络；其余测试覆盖 Q 抛物线和火区、E 多目标去重与分段遮挡、F 锁定/限速/结束、连续破坏、复原占位、墙体切分体积与特效复用。网络测试在临时目录启动现有服务代码的隔离副本，用三个 WebSocket 客户端检查同房转发、跨房隔离、重复回执、联合拆墙和复原代数；不操作正式服务 PID。
+完整回归：`node --test tests/roguelike.test.mjs tests/arena.test.mjs tests/presentation.test.mjs tests/fireball.test.mjs tests/abilities.test.mjs tests/fracture.test.mjs tests/fireball-network.test.mjs`。新增肉鸽测试覆盖 Shift+K/Tab 输入边沿、无冷却连放、暂停商店扣费、无限刷怪角色、金币/XP 奖励和怪物落地；场地测试覆盖 336×336 面积、四区路线、四级跳台、桥下通行、落台高度、远端位置校验和垂直包络；其余测试覆盖 Q 抛物线和火区、E 多目标去重与分段遮挡、F 锁定/限速/结束、连续破坏、复原占位、墙体切分体积与特效复用。网络测试在临时目录启动现有服务代码的隔离副本，用三个 WebSocket 客户端检查同房转发、跨房隔离、重复回执、联合拆墙和复原代数；不操作正式服务 PID。
 
 工程根目录运行 `node --test tests/presentation.test.mjs`（本次使用 Node 22）。检查相机 16 个朝向、原网格枪口、四种宽高比下的准星中心、双枪换弹、备弹守恒、重生中断、轻点输入与真实鞋底顶点。替换模型后还须在浏览器近景观察握持与关节；中心射线不相交不等于全身零穿插。
 
@@ -175,6 +191,8 @@ F 从按下的第一帧即优先于移动、跳跃、冲刺、射击、切枪、
 - [x] 资产域文件夹与 manifest 已建立，临时目录已隔离
 - [x] 336×336 场地、四区外场、四级跳台、连桥与桥下地面路线接通
 - [x] 高台落地、外场位置校验和近景/全图小地图接通
+- [x] 无限刷怪、crawler/acid/brute 三类怪物、酸液投射、金币、1~100级与 Tab 技能商店接通
+- [x] Shift+K 无冷却开关、暂停计时冻结、重生保护和瞬时枪口曳光接通
 - [ ] 真实 GLB/贴图/音频生产资产
 - [ ] 服务端权威命中、断线重连、反作弊和持久化
 - [ ] 多端浏览器/移动端真实输入与压力测试

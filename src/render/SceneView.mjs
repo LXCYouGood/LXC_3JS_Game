@@ -14,7 +14,7 @@ export class SceneView {
     this.canvas = canvas; this.camera = camera; this.scene = new THREE.Scene(); this.scene.background = new THREE.Color(0x091923); this.scene.fog = new THREE.Fog(0x0a1c27, 72, ARENA_SIZE*1.35);
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.8)); this.renderer.setSize(innerWidth, innerHeight); this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.type = THREE.PCFSoftShadowMap; this.renderer.toneMapping = THREE.ACESFilmicToneMapping; this.renderer.toneMappingExposure = 1.12; this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.camera.rotation.order = 'YXZ'; this.camera.fov = 78; this.camera.near = .05; this.camera.far = ARENA_SIZE*1.35; this.camera.updateProjectionMatrix();
-    this.world = new THREE.Group(); this.scene.add(this.world); this.remote = new Map(); this.botMeshes = new Map(); this.effects = []; this.enemyTemplate = null;
+    this.world = new THREE.Group(); this.scene.add(this.world); this.remote = new Map(); this.botMeshes = new Map(); this.acidMeshes = new Map(); this.effects = []; this.enemyTemplate = null;
     this.arenaMaterials = []; this.hazardMaterials = []; this.textureLoader = new THREE.TextureLoader(); this.gltfLoader = new GLTFLoader();
     this.setupLighting(); this.createArena();
     this.fireballs = new FireballFX(this.world);
@@ -68,7 +68,7 @@ export class SceneView {
     }
   }
   replaceExistingActors() {
-    for (const actors of [this.botMeshes,this.remote]) {
+    for (const actors of [this.remote]) {
       let phase = 0;
       for (const [id, old] of actors) {
         const mesh = this.createProductionActor(phase);
@@ -131,13 +131,27 @@ export class SceneView {
     });
     return root;
   }
+  createMonsterActor(type='crawler') {
+    const palette={crawler:[0x8d3f5d,0xff7890],acid:[0x416f58,0x8affad],brute:[0x5b4d85,0xc49bff]}[type]||[0x8d3f5d,0xff7890];
+    const root=new THREE.Group();root.monsterType=type;root.feet=[];
+    const body=new THREE.Mesh(new THREE.SphereGeometry(.72,14,10),mat(palette[0],.78,.18));body.scale.set(1.15,.92,1.35);body.position.y=1.05;root.add(body);
+    const head=new THREE.Mesh(new THREE.SphereGeometry(.46,12,9),mat(palette[0],.72,.18));head.scale.set(1,.9,.8);head.position.set(0,1.86,-.18);root.add(head);
+    for(const side of [-1,1]){
+      const eye=new THREE.Mesh(new THREE.SphereGeometry(.085,8,6),mat(palette[1],.25,.05,palette[1],5));eye.position.set(side*.2,1.94,-.55);root.add(eye);
+      for(let i=0;i<2;i++){const leg=new THREE.Mesh(new THREE.CapsuleGeometry(.12,.65,4,7),mat(palette[0],.8,.1));leg.position.set(side*(.32+i*.18),.55,.12-i*.35);leg.rotation.z=side*(.25+i*.18);root.add(leg);root.feet.push(leg);}
+    }
+    if(type==='acid'){const sac=new THREE.Mesh(new THREE.SphereGeometry(.34,12,8),mat(0x3f9d65,.35,.1,0x56ff9a,2.5));sac.scale.set(1.25,.8,1);sac.position.set(0,1.45,.35);root.add(sac);}
+    if(type==='brute')for(let i=0;i<3;i++){const spike=new THREE.Mesh(new THREE.ConeGeometry(.16,.65,6),mat(palette[1],.55,.25,palette[1],1));spike.position.set((i-1)*.28,1.95,.15);spike.rotation.x=-Math.PI/2;root.add(spike);}
+    return root;
+  }
   syncActor(table, actor, dt, remote) {
     const {id, position:p} = actor;
     if (!p || ![p.x,p.y,p.z].every(Number.isFinite)) return;
-    let mesh = table.get(id);
-    if (!mesh) {
-      mesh = this.enemyTemplate ? this.createProductionActor((table.size*.31)%1)
-        : this.createActor(remote ? 0x287888 : 0x6c3a47, remote ? 0x48ecff : 0xff617a);
+    let mesh = table.get(id),kind=actor.monsterType||'crawler';
+    if (!mesh || (!remote && mesh.monsterType!==kind)) {
+      if(mesh)this.removeActor(mesh);
+      mesh = remote ? (this.enemyTemplate ? this.createProductionActor((table.size*.31)%1)
+        : this.createActor(0x287888,0x48ecff)) : this.createMonsterActor(kind);
       mesh.visible = false; table.set(id,mesh); this.world.add(mesh);
     }
     const old = mesh.position;
@@ -155,7 +169,7 @@ export class SceneView {
       mesh.rig.carry(this.weapon.guns[actor.weaponId === 'wraith' ? 'wraith' : 'vanguard']);
       if (snap) mesh.rig.resetMotion();
       mesh.rig.pose(dt, snap?0:dx, snap?0:dz, mesh.rotation.y);
-    } else {
+    } else if (mesh.feet?.length) {
       mesh.step = (mesh.step || 0) + (snap ? 0 : Math.hypot(dx,dz)*6);
       const stride = Math.sin(mesh.step)*Math.min(.34,Math.hypot(dx,dz)/Math.max(dt,.001));
       mesh.feet[0].rotation.x = stride; mesh.feet[1].rotation.x = -stride;
@@ -168,6 +182,14 @@ export class SceneView {
   syncRemote(players,dt) {
     for (const player of players.values()) this.syncActor(this.remote,player,dt,true);
     for (const [id,mesh] of this.remote) if (!players.has(id)) { this.removeActor(mesh); this.remote.delete(id); }
+  }
+  syncAcid(shots,dt) {
+    for(const [id,shot] of shots){
+      let mesh=this.acidMeshes.get(id);
+      if(!mesh){mesh=new THREE.Mesh(new THREE.SphereGeometry(.14,10,8),mat(0x62ff9b,.22,.08,0x49ff8f,3));mesh.trail=new THREE.PointLight(0x48ff8a,2,4);mesh.add(mesh.trail);this.acidMeshes.set(id,mesh);this.world.add(mesh);}
+      mesh.position.set(shot.position.x,shot.position.y,shot.position.z);mesh.rotation.x+=dt*8;mesh.rotation.z+=dt*5;
+    }
+    for(const [id,mesh] of this.acidMeshes)if(!shots.has(id)){mesh.removeFromParent();mesh.geometry.dispose();mesh.material.dispose();this.acidMeshes.delete(id);}
   }
   updateCamera(local, dt) {
     this.camera.position.set(local.position.x, local.position.y + EYE_HEIGHT, local.position.z);
@@ -197,6 +219,7 @@ export class SceneView {
       const rig = this.botMeshes.get(event.entityId)?.rig;
       if (rig) rig.recoil = 1;
     }
+    if(event.type==='acid-hit')this.impact(event.point,0x6dff9a);
   }
   getMuzzleWorldPosition() { return this.weapon.muzzlePosition(this.camera); }
   tracer(origin, point) {
@@ -209,7 +232,7 @@ export class SceneView {
     tracer.position.copy(start).lerp(end, .5);
     tracer.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0), delta.normalize());
     this.world.add(tracer);
-    this.effects.push({object:tracer, life:.085, max:.085, line:true});
+    this.effects.push({object:tracer, life:.035, max:.035, line:true});
   }
   impact(point, color) { const mesh = new THREE.Mesh(new THREE.SphereGeometry(.12, 8, 8), mat(color, .25, .1, color, 3)); mesh.position.set(point.x, point.y, point.z); this.world.add(mesh); this.effects.push({ object: mesh, life: .22, max: .22 }); }
   updateEffects(dt) {

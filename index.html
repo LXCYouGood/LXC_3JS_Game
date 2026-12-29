@@ -32,7 +32,8 @@
     <div class="top-rail">
       <div class="brand"><b>GUNFIGHT</b><span>PROTOCOL / 07</span></div>
       <div class="match-state"><i id="network-dot"></i><span id="network-status">OFFLINE TRAINING</span><em id="match-timer">10:00</em></div>
-      <div class="round-chip">ROUND <b>01</b> <span>•</span> ARENA / NODE-A</div>
+      <div class="round-chip">ROUND <b id="wave-value">01</b> <span>•</span> ARENA / NODE-A</div>
+      <button id="coin-button" class="coin-button" type="button">◈ <b id="coin-value">0</b> <small>LV <span id="level-value">1</span></small></button>
     </div>
     <div class="objective"><span class="objective-tag">OBJECTIVE</span><strong>SECURE THE SECTOR</strong><small>消灭训练靶并保持移动</small></div>
 
@@ -58,6 +59,18 @@
     <div class="ammo-block"><div class="ammo-label"><span id="weapon-name">VANGUARD</span><span id="ammo-type">5.56 NATO</span></div><strong id="ammo-value">30</strong><span>/ <b id="reserve-value">90</b></span><div class="reload-bar"><i id="reload-bar"></i></div></div>
     <div id="cover-info" hidden><span></span><i></i></div>
     <div id="channel-info" hidden><span></span><i></i></div>
+    <section id="rogue-overlay" class="rogue-overlay" hidden>
+      <div class="rogue-card">
+        <div class="rogue-head"><div><span class="eyebrow">RUN PAUSED // TAB</span><h2>UPGRADE MATRIX</h2></div><div class="rogue-stats"><b id="shop-coins">0</b> COINS<br><small>XP <span id="shop-xp">0 / 20</span></small></div></div>
+        <p class="rogue-note">失败不扣金币。每项最多 20 级：伤害逐步增加，冷却最多缩短 70%，范围最多增加 80%。</p>
+        <div class="upgrade-grid">
+          <div class="upgrade-col"><h3>Q // FIREBALL</h3><button data-upgrade="Q:damage"></button><button data-upgrade="Q:cooldown"></button><button data-upgrade="Q:range"></button></div>
+          <div class="upgrade-col"><h3>E // SLASH</h3><button data-upgrade="E:damage"></button><button data-upgrade="E:cooldown"></button><button data-upgrade="E:range"></button></div>
+          <div class="upgrade-col"><h3>F // LASER</h3><button data-upgrade="F:damage"></button><button data-upgrade="F:cooldown"></button><button data-upgrade="F:range"></button></div>
+        </div>
+        <div class="rogue-foot"><span id="cheat-status">技能冷却：正常</span><b>按 TAB 继续战斗</b></div>
+      </div>
+    </section>
     <div class="skill-bar" role="group" aria-label="战斗技能">
     <button id="fireball-button" class="fireball-slot" type="button" disabled aria-label="火球（Q）" aria-keyshortcuts="Q">
       <span class="fireball-face" aria-hidden="true">

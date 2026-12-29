@@ -9,8 +9,11 @@ export class Controls {
     this.callbacks = { lock: [], unlock: [] };
     this._onKeyDown = (event) => {
       if (event.target?.matches?.('input, textarea, [contenteditable=true]')) return;
-      if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.code)) event.preventDefault();
+      if (['Space','Tab','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(event.code)) event.preventDefault?.();
       const key = event.code || event.key?.toLowerCase();
+      const shiftHeld=event.shiftKey || this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') || this.keys.has('shift');
+      if(key==='KeyK' && shiftHeld){if(!event.repeat)this.presses.add('ToggleNoCooldown');return;}
+      if(key==='Tab'){if(!event.repeat)this.presses.add('TogglePause');return;}
       if (['KeyQ','KeyE','KeyF','q','e','f'].includes(key) &&
           (event.ctrlKey || event.altKey || event.metaKey || event.repeat || this.keys.has(key))) return;
       this.keys.add(key);
@@ -76,6 +79,7 @@ export class Controls {
       slash: this.presses.has('KeyE') || this.presses.has('e'),
       laser: this.presses.has('KeyF') || this.presses.has('f'),
       toggleMap: this.presses.has('KeyM') || this.presses.has('m'),
+      toggleNoCooldown:this.presses.has('ToggleNoCooldown'),togglePause:this.presses.has('TogglePause'),
       fire: this.mouse.left || this.mouse.pressed, reload: this.isDown('KeyR', 'r'), weapon1: this.isDown('Digit1', '1'), weapon2: this.isDown('Digit2', '2'), look,
     };
     this.mouse.pressed = false;

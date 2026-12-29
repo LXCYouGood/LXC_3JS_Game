@@ -107,9 +107,9 @@ export function flameReach(path, dx, dz, radius=F.burnRadius) {
   return reach;
 }
 
-export function inFire(path, target, blast=false) {
-  const {impact}=path, dx=target.x-impact.x, dz=target.z-impact.z;
-  const distance=Math.hypot(dx,dz), radius=blast ? F.blastRadius : F.burnRadius;
+export function inFire(path, target, blast=false, radiusBonus=0) {
+    const {impact}=path, dx=target.x-impact.x, dz=target.z-impact.z;
+  const distance=Math.hypot(dx,dz), radius=(blast ? F.blastRadius : F.burnRadius)+radiusBonus;
   const above=target.y-1-impact.y; // entity origins are one unit above the boots
   if (distance>radius || above<-.1 || above>(blast ? 2 : .85)) return false;
   return distance<EPS || distance<=flameReach(path,dx/distance,dz/distance,radius)+EPS;
