@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" fill="none">
+  <defs>
+    <radialGradient id="heat" cx=".53" cy=".59" r=".6"><stop stop-color="#ffa029"/><stop offset=".48" stop-color="#922009"/><stop offset="1" stop-color="#220c17" stop-opacity="0"/></radialGradient>
+    <linearGradient id="trail" x1="72" y1="9" x2="22" y2="82" gradientUnits="userSpaceOnUse"><stop stop-color="#ff4814"/><stop offset=".48" stop-color="#ff8115"/><stop offset="1" stop-color="#ffe36d"/></linearGradient>
+    <radialGradient id="sun" cx=".34" cy=".63" r=".68"><stop stop-color="#fffdea"/><stop offset=".53" stop-color="#ffe268"/><stop offset="1" stop-color="#ff7a09"/></radialGradient>
+  </defs>
+  <circle cx="48" cy="48" r="47" fill="#190d14"/><circle cx="48" cy="48" r="47" fill="url(#heat)"/>
+  <path d="M17 64C10 42 38 40 40 19C43 25 41 30 39 34C55 28 66 21 74 10C74 28 64 34 56 43C68 41 74 33 79 28C77 54 61 75 42 79C29 82 20 73 17 64Z" fill="#e6380b"/>
+  <path d="M23 70C11 53 37 43 37 34L35 45C42 39 55 36 67 22C63 37 52 44 50 50C61 47 68 42 73 37C69 63 52 77 38 77C32 77 27 75 23 70Z" fill="url(#trail)"/>
+  <path d="M26 69C20 59 28 48 40 45L38 50C45 49 52 43 54 41L49 56L62 50C58 69 37 81 26 69Z" fill="#ff5b06"/>
+  <circle cx="38" cy="60" r="13.5" fill="url(#sun)"/>
+  <path d="M25 66C23 57 30 51 37 49C30 56 32 60 35 61C40 63 44 60 50 55C49 66 33 77 25 66Z" fill="#fff8d5"/>
+  <path d="M13 48L18 34L21 35L13 48ZM49 27L55 15L57 19L49 27ZM66 69L80 57L76 65L66 69ZM20 76L15 81L16 77Z" fill="#ffb922"/>
+  <path d="M11 61L10 67M49 80L54 78M35 20L34 24M79 50L81 45" stroke="#ffde7a" stroke-width="2"/>
+</svg>

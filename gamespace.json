@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "title": "GUNFIGHT // Protocol",
+  "description": "Three.js 网页 FPS 单战斗场景：键鼠射击、机器人靶场、双人房间匹配与可替换资源目录。",
+  "tags": ["fps", "three.js", "web", "multiplayer", "prototype"],
+  "gameName": "gunfight-protocol",
+  "engine": "html",
+  "entryHtml": "index.html",
+  "files": ["index.html", "styles/main.css", "src", "server/server.mjs", "start_gunfight.bat", "vendor/three.module.js", "vendor/THREE-LICENSE.txt", "vendor/GLTFLoader.js", "vendor/utils/BufferGeometryUtils.js", "assets/manifest.json", "assets/characters/enemy-operator.glb", "assets/weapons/vanguard.glb", "assets/source-concepts", "assets/environment/arena-metal-panel.png", "assets/weapons/vanguard-material.png", "assets/fx/hazard-decals.png", "assets/ui/fireball.svg", "assets/ui/slash.svg", "assets/ui/laser.svg", "doc/TECHNICAL_DESIGN.md", "tests/presentation.test.mjs", "tests/fireball.test.mjs", "tests/abilities.test.mjs", "tests/fracture.test.mjs", "tests/fireball-network.test.mjs"],
+  "buildOutputDir": ".",
+  "controls": ["WASD 移动", "Shift 冲刺", "Space 跳跃", "鼠标移动瞄准", "鼠标左键射击", "R 换弹", "1/2 切换武器", "Q 抛火球", "E 宽幅直线斩击", "F 激光锁身 8 秒，鼠标慢速瞄准", "Esc 解锁后可点击技能图标"],
+  "changelog": ["建立 Three.js r170 FPS 单场景", "加入本地训练机器人、命中反馈与 HUD", "加入无第三方依赖的 WebSocket 房间匹配服务", "建立按域拆分的可替换资源目录", "修复 W/S/A/D 方向语义与左键射击脉冲", "接入工业金属、枪械材质和警示贴花生成资源", "修复弹道从枪口世界坐标发射", "接入用户提供的高清金属贴图并增加服务重启 BAT", "修复 yaw 转向后的 WASD/射击镜像问题", "接入 Tripo3D 精细敌人和枪械 GLB 模型", "校准枪管、握点与相机轴；加入角色运行时骨架步态、双手换弹和副武器独立表现", "新增 Q 火球：抛物线投掷、落地爆炸、5 秒火海、15 秒图标冷却与双人同步", "新增 E 直线斩击、F 锁身激光；九处掩体支持分段破碎、10 秒复原和双人同步"],
+  "workId": null,
+  "published": false,
+  "repo": null
+}

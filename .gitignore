@@ -1,0 +1,11 @@
+temp/
+.gamespace/
+.tmp/
+tmp/
+.cache/
+.*-staging/
+.DS_Store
+node_modules/
+__pycache__/
+*.log
+*.tmp

@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" fill="none">
+  <defs>
+    <radialGradient id="energy" cx=".36" cy=".66"><stop stop-color="#dca2ff"/><stop offset=".44" stop-color="#622bbc"/><stop offset="1" stop-color="#190c35"/></radialGradient>
+    <linearGradient id="beam" x1="18" y1="72" x2="81" y2="15" gradientUnits="userSpaceOnUse"><stop stop-color="#459dff"/><stop offset=".65" stop-color="#e396ff"/><stop offset="1" stop-color="#ba70ff"/></linearGradient>
+  </defs>
+  <circle cx="48" cy="48" r="48" fill="url(#energy)"/>
+  <path d="M18 56L75 11L88 21L38 79Z" fill="url(#beam)"/>
+  <path d="M21 66L80 13L84 18L34 75Z" fill="#fcf7ff"/>
+  <g transform="rotate(45 48 48)" stroke-width="3">
+    <ellipse cx="48" cy="69" rx="26" ry="9" stroke="#d39fff"/>
+    <ellipse cx="48" cy="50" rx="20" ry="7" stroke="#dac6ff"/>
+    <ellipse cx="48" cy="31" rx="15" ry="5" stroke="#a8acff"/>
+  </g>
+  <path d="M12 79L22 64L7 57L22 56L17 36L32 53L47 50L40 63L59 78L36 72L33 86L27 72Z" fill="#fff6ff"/>
+  <path d="M21 35L47 14M61 74L84 45M40 35L62 13" stroke="#bb91ff" stroke-width="2"/>
+</svg>

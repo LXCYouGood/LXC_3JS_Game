@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" fill="none">
+  <defs>
+    <radialGradient id="night"><stop stop-color="#087c93"/><stop offset="1" stop-color="#031224"/></radialGradient>
+    <linearGradient id="arc" x1="18" y1="81" x2="63" y2="20" gradientUnits="userSpaceOnUse"><stop stop-color="#1448b2"/><stop offset=".45" stop-color="#1fe5ff"/><stop offset="1" stop-color="#c9fff6"/></linearGradient>
+  </defs>
+  <circle cx="48" cy="48" r="48" fill="url(#night)"/>
+  <path d="M14 48L49 20L38 34L71 17L43 46L54 45L18 66L27 49Z" fill="#1683ad"/>
+  <path d="M8 67Q30 25 89 22C59 28 54 40 45 48L61 42Q45 52 22 76L22 62L12 73Z" fill="url(#arc)"/>
+  <path d="M10 65Q33 24 89 22Q42 33 10 65ZM31 70L71 39L49 61Z" fill="#eaffff"/>
+  <path d="M21 80L46 69L37 76L21 80ZM68 53L85 38L74 54ZM20 31L32 17L28 28Z" fill="#28f9f9"/>
+  <path d="M54 11L55 21L65 22L55 25L53 36L51 25L42 23L51 21Z" fill="white"/>
+</svg>

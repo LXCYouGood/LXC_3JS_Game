@@ -1,0 +1,41 @@
+{
+  "version": 5,
+  "policy": "All runtime references use stable IDs. Replace files behind IDs; do not hard-code filenames in gameplay modules.",
+  "folders": {
+    "characters": "Operator and target GLB/glTF models",
+    "environment": "Arena geometry, decals, lightmaps",
+    "weapons": "First-person weapon GLB/glTF models and reticles",
+    "ui": "Fonts, icons and menu textures",
+    "audio": "Weapon, impact and ambience audio",
+    "fx": "Muzzle flash, impact and particle textures"
+  },
+  "entries": {
+    "ui.fireball": { "replaceWith": "assets/ui/fireball.svg", "fallback": "Q", "runtime": "hud-button" },
+    "ui.slash": { "replaceWith": "assets/ui/slash.svg", "fallback": "E", "runtime": "hud-button" },
+    "ui.laser": { "replaceWith": "assets/ui/laser.svg", "fallback": "F", "runtime": "hud-button" },
+    "fx.energy": { "runtime": "procedural", "renderer": "src/render/CombatFX.mjs", "config": "src/config/abilities.mjs" },
+    "environment.fracture": { "runtime": "procedural", "renderer": "src/render/Fracture.mjs", "config": "src/config/arena.mjs" },
+    "fx.fireball": { "runtime": "procedural", "renderer": "src/render/FireballFX.mjs", "config": "src/config/fireball.mjs" },
+    "environment.arena": { "fallback": "procedural-arena", "replaceWith": "assets/environment/arena.glb" },
+    "environment.metalPanel": { "fallback": "flat-metal", "replaceWith": "assets/environment/arena-metal-panel.png", "generated": true },
+    "characters.operator": { "fallback": "procedural-operator", "replaceWith": "assets/characters/enemy-operator.glb", "generated": true, "profile": "operator-tpose-x" },
+    "characters.target": { "fallback": "procedural-target", "replaceWith": "assets/characters/enemy-operator.glb", "generated": true, "profile": "operator-tpose-x" },
+    "weapons.vanguard": { "fallback": "procedural-carbine", "replaceWith": "assets/weapons/vanguard.glb", "generated": true, "profile": "vanguard-z" },
+    "weapons.wraith": { "fallback": "procedural-pistol", "replaceWith": "assets/weapons/wraith.glb", "runtime": "procedural", "generated": false },
+    "weapons.vanguardMaterial": { "fallback": "gunmetal", "replaceWith": "assets/weapons/vanguard-material.png", "generated": true },
+    "fx.hazardDecals": { "fallback": "plain-accent-stripe", "replaceWith": "assets/fx/hazard-decals.png", "generated": true },
+    "audio.rifle": { "fallback": "procedural-beep", "replaceWith": "assets/audio/rifle-shot.ogg" },
+    "audio.hit": { "fallback": "procedural-beep", "replaceWith": "assets/audio/hit-confirm.ogg" }
+  },
+  "motionProfiles": {
+    "operator-tpose-x": { "sourceFront": "+X", "sourceUp": "+Y", "armsAxis": "Z", "character": "src/render/OperatorRig.mjs", "viewArms": "src/render/ViewHands.mjs", "runtimeBones": 15 },
+    "vanguard-z": { "sourceMuzzle": "+Z", "viewMuzzle": "-Z", "sockets": ["muzzle", "magazine"], "assembly": "src/render/WeaponRig.mjs" }
+  },
+  "generatedSources": {
+    "assets/environment/arena-metal-panel.png": "User-provided high-resolution metal panel texture: https://brainmaker.s3v2.nie.netease.com/brainmaker/prod/1798191009592-image.png",
+    "assets/characters/enemy-operator.glb": "DreamMaker Tripo3D 3.5 from assets/source-concepts/b2bfcc22c52746d4aaa660.png",
+    "assets/weapons/vanguard.glb": "DreamMaker Tripo3D 3.5 from assets/source-concepts/b7583567668fde440aa784.png",
+    "assets/weapons/vanguard-material.png": "DreamMaker gpt-image-2.6-sunburst, tactical carbine material prompt",
+    "assets/fx/hazard-decals.png": "DreamMaker gpt-image-2.6-sunburst, hazard decal material prompt"
+  }
+}
