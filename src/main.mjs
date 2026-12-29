@@ -4,9 +4,10 @@ import { MatchClient } from './net/MatchClient.mjs';
 import { SceneView } from './render/SceneView.mjs';
 import { GameSimulation } from './simulation/GameSimulation.mjs';
 import { Hud } from './ui/Hud.mjs';
+import { ARENA_SIZE } from './config/arena.mjs';
 
 const canvas = document.querySelector('#game-canvas');
-const camera = new THREE.PerspectiveCamera(78, innerWidth / innerHeight, .05, 140);
+const camera = new THREE.PerspectiveCamera(78, innerWidth / innerHeight, .05, ARENA_SIZE*1.35);
 const view = new SceneView({ canvas, camera });
 const controls = new Controls(canvas);
 const hud = new Hud();

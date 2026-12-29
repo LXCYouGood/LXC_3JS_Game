@@ -5,8 +5,9 @@ import { LASER, SLASH } from '../config/abilities.mjs';
 import { advanceLaser, advanceSlash, attack, forward, trace, turn } from './Abilities.mjs';
 import { advanceCover, blocked, createCover, moveSolid, splash, strike } from './Cover.mjs';
 import { CombatState } from '../net/CombatState.mjs';
-
-const SPAWNS = [[0, 1, -12], [22, 1, -20], [-26, 1, -8], [26, 1, 8]];
+import { SPAWN, TARGETS, MOTION, validPosition } from '../config/arena.mjs';
+import { TERRAIN } from '../config/arena.mjs';
+import { updateVertical } from './Terrain.mjs';
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const length2D = (x, z) => Math.hypot(x, z);
@@ -15,10 +16,11 @@ export class GameSimulation {
   constructor({ onEvent }) {
     this.onEvent = onEvent;
     this.time = 0; this.matchTime = 600; this.started = false;
-    this.local = { name: 'RAVEN-07', position: { x: 0, y: 1, z: 18 }, yaw: 0, pitch: 0, health: 100, armor: 60, kills: 0, deaths: 0, alive: true, weaponId: 'vanguard', reload: 0, verticalVelocity: 0, onGround: true, fireCooldown: 0, damageFlash: 0 };
+    this.local = { name: 'RAVEN-07', position: {...SPAWN}, yaw: 0, pitch: 0, health: 100, armor: 60, kills: 0, deaths: 0, alive: true, weaponId: 'vanguard', reload: 0, verticalVelocity: 0, onGround: true, fireCooldown: 0, damageFlash: 0 };
     this.inventory = { vanguard: { ammo: 30, reserve: 90 }, wraith: { ammo: 12, reserve: 48 } };
     this.casts = new Map();
     this.slashes=new Map(); this.lasers=new Map(); this.cover=createCover();
+    this.terrain=TERRAIN;
     this.combatNet=new CombatState();
     this.slashCooldown=0; this.laserCooldown=0;
     this.slashSequence=0; this.laserSequence=0;
@@ -33,10 +35,13 @@ export class GameSimulation {
     this.confirmedTick = -1;
     this.confirmedKill = false;
     this.remotePlayers = new Map(); this.lastJump = false; this.lastReload = false; this.lastWeapon = null;
-    this.bots = SPAWNS.map((pos, index) => ({ id: `target-${index + 1}`, position: { x: pos[0], y: pos[1], z: pos[2] }, health: 100, alive: true, phase: index * 1.7, respawn: 0, lastAttack: index * .5 }));
+    this.bots = TARGETS.map(([x,y,z],index)=>({id:`target-${index+1}`,home:{x,y,z},position:{x,y,z},
+      health:100,alive:true,phase:index*1.7,respawn:0,lastAttack:(index%4)*.5}));
+    this.fullMap=false;this.beacons=new Set();
   }
   start(name) { this.local.name = name || this.local.name; this.started = true; }
   get weapon() { return WEAPONS[this.local.weaponId]; }
+  get occluders() { return [...this.cover,...this.terrain]; }
   get laser() { return this.lasers.get('self'); }
   get slash() { return this.slashes.get('self'); }
   getSnapshot() {
@@ -48,15 +53,15 @@ export class GameSimulation {
       burnReport:this.skillTime<this.reportUntil ? this.burnReport : null};
   }
   setRemotePlayers(players) {
-    for (const player of players || []) { if (player.id) this.remotePlayers.set(player.id, { ...player, position: { ...player.position } }); }
+    for (const player of players || []) { if (player.id && validPosition(player.position)) this.remotePlayers.set(player.id, { ...player, position: { ...player.position } }); }
   }
   updateRemote(id,state) {
-    if (!id || id===this.playerId || id==='self' || !state?.position) return [];
+    if (!id || id===this.playerId || id==='self' || !validPosition(state?.position)) return [];
     this.remotePlayers.set(id,{...state,id,position:{...state.position}});
     const events=this.combatNet.read(this,id,state);
     const history=this.castHistory.get(id), packet=state.fireball;
     if (packet && (!history || (packet.sequence>history.sequence && this.skillTime>=history.next))) {
-      const cast=readCast(id,packet,this.cover);
+      const cast=readCast(id,packet,this.occluders);
       if (cast) {
         this.casts.set(id,cast);
         this.castHistory.set(id,{sequence:cast.sequence,next:this.skillTime+FIREBALL.cooldown-cast.age});
@@ -87,6 +92,7 @@ export class GameSimulation {
   update(dt, input, elapsed=dt) {
     if (!this.started) return [];
     const events = []; this.time += dt; this.matchTime = Math.max(0, this.matchTime - dt);
+    if (input.toggleMap) this.fullMap=!this.fullMap;
     const startLaser=input.laser && !this.lastLaser && !this.laser && this.local.alive && this.laserCooldown<=elapsed+1e-7;
     const locked=Boolean(this.laser || startLaser);
     const startSlash=input.slash && !this.lastSlash && !locked;
@@ -165,8 +171,8 @@ export class GameSimulation {
       if (a.eliminated) this.respawn(events);
     };
     const block=(b,amount,p)=>{if (mine) strike(b,amount,p,a.direction,events,a.kind);};
-    return a.kind==='slash' ? advanceSlash(a,dt,this.cover,targets,hit,block)
-      : advanceLaser(a,dt,mine?this.local:a.pose,this.cover,targets,hit,block);
+    return a.kind==='slash' ? advanceSlash(a,dt,this.occluders,targets,hit,block)
+      : advanceLaser(a,dt,mine?this.local:a.pose,this.occluders,targets,hit,block);
   }
   stopLaser(events) {
     if (!this.laser) return;
@@ -193,7 +199,7 @@ export class GameSimulation {
     const trigger=pressed && !this.lastCastKey && !locked;
     this.lastCastKey=Boolean(pressed);
     if (!trigger || !this.local.alive || this.fireballCooldown>0) return;
-    const cast=makeCast(this.local,++this.castSequence,'self',0,this.cover);
+    const cast=makeCast(this.local,++this.castSequence,'self',0,this.occluders);
     this.casts.set('self',cast);
     this.confirmedTick=-1;this.confirmedKill=false;
     this.fireballCooldown=FIREBALL.cooldown;
@@ -231,16 +237,15 @@ export class GameSimulation {
     const moveForward = Number.isFinite(input.moveForward) ? input.moveForward : ((input.forward ? 1 : 0) - (input.backward ? 1 : 0));
     const moveRight = Number.isFinite(input.moveRight) ? input.moveRight : ((input.right ? 1 : 0) - (input.left ? 1 : 0));
     const mag = Math.hypot(moveForward, moveRight) || 1;
-    const speed = input.sprint ? 9.6 : 6.2;
+    const speed = input.sprint ? MOTION.sprint : MOTION.walk;
     const forwardX = -Math.sin(this.local.yaw), forwardZ = -Math.cos(this.local.yaw);
     const rightX = Math.cos(this.local.yaw), rightZ = -Math.sin(this.local.yaw);
     const prevX = this.local.position.x, prevZ = this.local.position.z;
     moveSolid(this.local.position,(forwardX*moveForward+rightX*moveRight)*speed*dt/mag,
-      (forwardZ*moveForward+rightZ*moveRight)*speed*dt/mag,this.cover);
+      (forwardZ*moveForward+rightZ*moveRight)*speed*dt/mag,this.cover,this.terrain);
     this.local.moveSpeed = dt > 0 ? Math.hypot(this.local.position.x - prevX, this.local.position.z - prevZ) / dt : 0;
-    if (input.jump && !this.lastJump && this.local.onGround) { this.local.verticalVelocity = 7; this.local.onGround = false; }
-    this.lastJump = input.jump; this.local.verticalVelocity -= 19 * dt; this.local.position.y += this.local.verticalVelocity * dt;
-    if (this.local.position.y <= 1) { this.local.position.y = 1; this.local.verticalVelocity = 0; this.local.onGround = true; }
+    if (input.jump && !this.lastJump && this.local.onGround) { this.local.verticalVelocity = MOTION.jump; this.local.onGround = false; }
+    this.lastJump = input.jump; updateVertical(this.local,dt,this.terrain);
   }
   switchWeapon(id, events) { if (this.laser || this.local.weaponId === id || this.local.reload > 0) return; this.local.weaponId = id; this.local.reload = 0; events.push({ type: 'weapon', id }); }
   beginReload(events) { const mag = this.inventory[this.local.weaponId]; if (this.laser || this.local.reload > 0 || mag.ammo >= this.weapon.magSize || mag.reserve <= 0) return; this.local.reload = RELOAD_SECONDS; events.push({ type: 'reload-start' }); }
@@ -263,7 +268,7 @@ export class GameSimulation {
     const candidates = [];
     for (const bot of this.bots) if (bot.alive) candidates.push({ entityId: bot.id, position: bot.position, radius: 1.1 });
     for (const [id, player] of this.remotePlayers) if (player.alive !== false) candidates.push({ entityId: `remote-${id}`, position: { ...player.position, y: (player.position?.y || 1) + .7 }, radius: 1.0 });
-    const wall=trace(origin,direction,this.weapon.range,this.cover);
+    const wall=trace(origin,direction,this.weapon.range,this.occluders);
     let closest=wall.distance<this.weapon.range ? {...wall,entityId:wall.block?.id ?? 'arena'} : null;
     for (const candidate of candidates) {
       const to = { x: candidate.position.x - origin.x, y: candidate.position.y + .65 - origin.y, z: candidate.position.z - origin.z }; const along = to.x * direction.x + to.y * direction.y + to.z * direction.z;
@@ -274,13 +279,23 @@ export class GameSimulation {
   }
   updateBots(dt, events) {
     for (const bot of this.bots) {
-      if (!bot.alive) { bot.respawn -= dt; if (bot.respawn <= 0) { bot.alive = true; bot.health = 100; bot.position.x = SPAWNS[Number(bot.id.at(-1)) - 1][0]; bot.position.z = SPAWNS[Number(bot.id.at(-1)) - 1][2]; events.push({ type: 'bot-respawn', entityId: bot.id }); } continue; }
-      moveSolid(bot.position,Math.cos(this.time*.55+bot.phase)*dt*.65,Math.sin(this.time*.43+bot.phase)*dt*.5,this.cover);
-      bot.position.x=clamp(bot.position.x,-31,31);bot.position.z=clamp(bot.position.z,-31,31);
+      if (!bot.alive) {
+        bot.respawn-=dt;
+        if (bot.respawn<=0) {
+          bot.alive=true;bot.health=100;
+          if (bot.home) Object.assign(bot.position,bot.home);
+          events.push({type:'bot-respawn',entityId:bot.id});
+        }
+        continue;
+      }
+      const home=bot.home ?? bot.position;
+      const sx=clamp(bot.position.x+Math.cos(this.time*.55+bot.phase)*dt*.65,home.x-2.5,home.x+2.5);
+      const sz=clamp(bot.position.z+Math.sin(this.time*.43+bot.phase)*dt*.5,home.z-2.5,home.z+2.5);
+      moveSolid(bot.position,sx-bot.position.x,sz-bot.position.z,this.cover,this.terrain);
       const dx = this.local.position.x - bot.position.x, dz = this.local.position.z - bot.position.z; const distance = length2D(dx, dz);
       bot.lastAttack-=dt;
       if (distance>=25 || bot.lastAttack>0 || !this.local.alive || blocked(
-        {...bot.position,y:bot.position.y+.85},{...this.local.position,y:this.local.position.y+.85},this.cover)) continue;
+        {...bot.position,y:bot.position.y+.85},{...this.local.position,y:this.local.position.y+.85},this.occluders)) continue;
       bot.lastAttack=2.8+bot.phase*.1;
       const damage=distance<11 ? 7 : 3;
       this.local.armor=Math.max(0,this.local.armor-damage*.55);this.local.health=Math.max(0,this.local.health-damage*.45);
@@ -291,7 +306,7 @@ export class GameSimulation {
   respawn(events) {
     this.stopLaser(events);
     this.local.deaths += 1;
-    Object.assign(this.local, {health:100, armor:60, position:{x:0,y:1,z:18}, alive:true, yaw:0,
+    Object.assign(this.local, {health:100, armor:60, position:{...SPAWN}, alive:true, yaw:0,
       pitch:0, reload:0, verticalVelocity:0, moveSpeed:0, onGround:true, fireCooldown:0});
     events.push({ type:'respawn' });
   }

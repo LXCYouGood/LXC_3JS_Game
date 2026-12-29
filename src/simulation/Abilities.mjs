@@ -1,5 +1,5 @@
 import { EYE_HEIGHT } from '../config/assets.mjs';
-import { WALL_INNER } from '../config/arena.mjs';
+import { WALL_INNER, WALL_HEIGHT } from '../config/arena.mjs';
 import { LASER, SLASH } from '../config/abilities.mjs';
 
 const EPS=1e-7;
@@ -42,13 +42,13 @@ export function trace(p,d,range,boxes,beam=false) {
   for (const axis of ['x','z']) {
     if (Math.abs(d[axis])<EPS) continue;
     const t=(Math.sign(d[axis])*WALL_INNER-p[axis])/d[axis];
-    if (t>=0 && p.y+t*d.y<=5) distance=Math.min(distance,t);
+    if (t>=0 && p.y+t*d.y<=WALL_HEIGHT) distance=Math.min(distance,t);
   }
   if (d.y<0) distance=Math.min(distance,-p.y/d.y);
   for (const b of boxes) {
-    if (!b.hp) continue;
+    if (b.collision===false || (b.hp!==undefined && !b.hp)) continue;
     // The hot core can skim a low parapet. The outer glow alone should not stop the beam.
-    let dist=boxDistance(p,d,beam ? b.coreBounds : b,distance);
+    let dist=boxDistance(p,d,beam ? (b.coreBounds ?? b) : b,distance);
     if (beam && dist===0) {
       // The shoulder clearance can be smaller than the beam radius. A wall behind the
       // emitter must not capture a shot leaving its expanded, but not physical, hull.

@@ -1,9 +1,12 @@
 import { FIREBALL as F } from '../config/fireball.mjs';
-import { WALL_INNER } from '../config/arena.mjs';
+import { WALL_INNER, validPosition } from '../config/arena.mjs';
 import { SOLIDS } from './Cover.mjs';
+import { TERRAIN } from '../config/arena.mjs';
 
 const EPS = 1e-7;
 const perimeter = {x0:-WALL_INNER, x1:WALL_INNER, z0:-WALL_INNER, z1:WALL_INNER};
+const WORLD_BLOCKS=[...SOLIDS,...TERRAIN];
+const live=b=>b.collision!==false && (b.hp===undefined || b.hp>0);
 
 // Interval on an XZ ray inside the footprint. The ray parameter can be time or distance.
 function interval(start, dx, dz, box, pad=0) {
@@ -39,7 +42,7 @@ export function trajectory({position:p, yaw, pitch},blocks=SOLIDS) {
     z:-cos*speed-sin*F.launchLeft};
   // A close obstacle can lie between the eye and the hand.
   for (const b of blocks) {
-    if (!b.hp || from.y>b.top+F.radius) continue;
+    if (!live(b) || from.y>b.top+F.radius) continue;
     const near=interval(p,from.x-p.x,from.z-p.z,b,F.radius);
     if (!near || near.enter>1) continue;
     if (near.enter>0) {
@@ -59,7 +62,7 @@ export function trajectory({position:p, yaw, pitch},blocks=SOLIDS) {
   let flight=descent(from.y,v.y,0), roof=-1;
   let stop=Math.min(flight,interval(from,v.x,v.z,perimeter,-F.radius)?.exit ?? 0);
   for (let i=0;i<blocks.length;i++) {
-    if (!blocks[i].hp) continue;
+    if (!live(blocks[i])) continue;
     const b=blocks[i], span=interval(from,v.x,v.z,b,F.radius);
     if (!span || span.enter>=stop) continue;
     // Solve the actual top footprint before the expanded side wall. A grazing
@@ -97,7 +100,7 @@ export function flameReach(path, dx, dz, radius=F.burnRadius) {
   if (path.roof>=0) return Math.min(radius,interval(p,dx,dz,blocks[path.roof])?.exit ?? 0);
   let reach=Math.min(radius,interval(p,dx,dz,perimeter)?.exit ?? 0);
   for (const box of blocks) {
-    if (!box.hp) continue;
+    if (!live(box)) continue;
     const hit=interval(p,dx,dz,box);
     if (hit && hit.enter<reach) reach=hit.enter;
   }
@@ -112,7 +115,7 @@ export function inFire(path, target, blast=false) {
   return distance<EPS || distance<=flameReach(path,dx/distance,dz/distance,radius)+EPS;
 }
 
-export function makeCast(pose, sequence, owner='self', age=0,blocks=SOLIDS) {
+export function makeCast(pose, sequence, owner='self', age=0,blocks=WORLD_BLOCKS) {
   const launch={position:{...pose.position},yaw:pose.yaw,pitch:pose.pitch};
   const path=trajectory(launch,blocks);
   return {owner,sequence,launch,path,age,position:ballPosition(path,age),
@@ -121,12 +124,11 @@ export function makeCast(pose, sequence, owner='self', age=0,blocks=SOLIDS) {
 
 // Only accept the inputs to the trajectory. Never accept a peer-supplied area,
 // amount of damage, animation position or clock duration.
-export function readCast(owner,packet,blocks=SOLIDS) {
+export function readCast(owner,packet,blocks=WORLD_BLOCKS) {
   if (!owner || owner==='self' || !packet) return null;
   const {sequence,launch,age}=packet, p=launch?.position;
-  if (!Number.isSafeInteger(sequence) || sequence<1 || !p ||
-      ![p.x,p.y,p.z,launch.yaw,launch.pitch,age].every(Number.isFinite) ||
-      Math.abs(p.x)>34 || Math.abs(p.z)>34 || p.y<1 || p.y>2.5 ||
+  if (!Number.isSafeInteger(sequence) || sequence<1 || !validPosition(p) ||
+      ![launch.yaw,launch.pitch,age].every(Number.isFinite) ||
       Math.abs(launch.pitch)>1.37 || age<0 || age>F.duration+3) return null;
   const cast=makeCast(launch,sequence,owner,age,blocks);
   return age<cast.path.flight+F.duration ? cast : null;

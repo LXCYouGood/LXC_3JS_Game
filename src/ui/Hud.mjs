@@ -2,6 +2,7 @@ import { EYE_HEIGHT, reloadProgress } from '../config/assets.mjs';
 import { FIREBALL } from '../config/fireball.mjs';
 import { BARRIER, LASER, SLASH } from '../config/abilities.mjs';
 import { boxDistance } from '../simulation/Abilities.mjs';
+import { ARENA_SIZE, TERRAIN } from '../config/arena.mjs';
 
 export class Hud {
   constructor() {
@@ -108,23 +109,26 @@ export class Hud {
     if (this.toastTimer > 0 && (this.toastTimer -= dt) <= 0) el.toast.classList.remove('show');
   }
   drawMap(sim) {
-    const ctx=this.el.minimapContext, size=168, scale=size/84;
+    const ctx=this.el.minimapContext,size=168,span=sim.fullMap?ARENA_SIZE:84,scale=size/span;
+    const centerX=sim.fullMap?0:sim.local.position.x,centerZ=sim.fullMap?0:sim.local.position.z;
+    const mapX=x=>(x-centerX+span/2)*scale,mapZ=z=>(z-centerZ+span/2)*scale;
     ctx.clearRect(0,0,size,size); ctx.fillStyle='rgba(6,25,33,.84)'; ctx.fillRect(0,0,size,size);
     ctx.strokeStyle='rgba(84,203,218,.23)'; ctx.lineWidth=1;
-    for(let i=0;i<=84;i+=14) {
+    for(let i=0;i<=span;i+=span/6) {
       ctx.beginPath(); ctx.moveTo(i*scale,0); ctx.lineTo(i*scale,size);
       ctx.moveTo(0,i*scale); ctx.lineTo(size,i*scale); ctx.stroke();
     }
     const dot=({position:p},radius,color)=>{
-      ctx.fillStyle=color;ctx.beginPath();ctx.arc((p.x+42)*scale,(p.z+42)*scale,radius,0,Math.PI*2);ctx.fill();
+       ctx.fillStyle=color;ctx.beginPath();ctx.arc(mapX(p.x),mapZ(p.z),radius,0,Math.PI*2);ctx.fill();
     };
+    for(const t of TERRAIN){ctx.fillStyle=t.top>=3?'#3a9cb0aa':'#6b849088';ctx.fillRect(mapX(t.x-t.w/2),mapZ(t.z-t.d/2),t.w*scale,t.d*scale);}
     for(const b of sim.cover) {
       ctx.fillStyle=b.hp===0?'#5b799066':b.stage?'#ffc16b':'#80a8bb';
-      ctx.fillRect((b.x0+42)*scale,(b.z0+42)*scale,(b.x1-b.x0)*scale,(b.z1-b.z0)*scale);
+      ctx.fillRect(mapX(b.x0),mapZ(b.z0),(b.x1-b.x0)*scale,(b.z1-b.z0)*scale);
     }
     for(const a of sim.lasers.values()) if(a.end) {
       ctx.strokeStyle=a===sim.laser?'#d1aaff':'#ff7587';ctx.beginPath();
-      ctx.moveTo((a.origin.x+42)*scale,(a.origin.z+42)*scale);ctx.lineTo((a.end.point.x+42)*scale,(a.end.point.z+42)*scale);ctx.stroke();
+      ctx.moveTo(mapX(a.origin.x),mapZ(a.origin.z));ctx.lineTo(mapX(a.end.point.x),mapZ(a.end.point.z));ctx.stroke();
     }
     for(const cast of sim.casts.values()) {
       const mine = cast.owner==='self';
@@ -137,7 +141,7 @@ export class Hud {
     for(const bot of sim.bots) if(bot.alive) dot(bot,2.6,'rgba(133,170,180,.65)');
     for(const player of sim.remotePlayers.values()) if(player.alive!==false) dot(player,3,'#65f4a9');
     dot(sim.local,3.3,'#48e8ff');
-    const {position,yaw}=sim.local, x=(position.x+42)*scale,z=(position.z+42)*scale;
+     const {position,yaw}=sim.local,x=mapX(position.x),z=mapZ(position.z);
     ctx.strokeStyle='#48e8ff';ctx.beginPath();ctx.moveTo(x,z);
     ctx.lineTo(x-Math.sin(yaw)*14,z-Math.cos(yaw)*14);ctx.stroke();
   }

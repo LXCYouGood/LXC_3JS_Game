@@ -3,7 +3,7 @@ import { GLTFLoader } from '../../vendor/GLTFLoader.js';
 import { ASSET_MANIFEST, EYE_HEIGHT } from '../config/assets.mjs';
 import { ViewWeapon } from './WeaponRig.mjs';
 import { OperatorRig, prepareOperator } from './OperatorRig.mjs';
-import { PAD } from '../config/arena.mjs';
+import { ARENA_SIZE, BEACONS, PAD, TERRAIN, WALL_HEIGHT, WALL_INNER } from '../config/arena.mjs';
 import { CombatFX } from './CombatFX.mjs';
 import { FireballFX } from './FireballFX.mjs';
 
@@ -11,9 +11,9 @@ const mat = (color, roughness = .55, metalness = .2, emissive = 0x000000, emissi
 
 export class SceneView {
   constructor({ canvas, camera }) {
-    this.canvas = canvas; this.camera = camera; this.scene = new THREE.Scene(); this.scene.background = new THREE.Color(0x091923); this.scene.fog = new THREE.Fog(0x0a1c27, 34, 108);
+    this.canvas = canvas; this.camera = camera; this.scene = new THREE.Scene(); this.scene.background = new THREE.Color(0x091923); this.scene.fog = new THREE.Fog(0x0a1c27, 72, ARENA_SIZE*1.35);
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.8)); this.renderer.setSize(innerWidth, innerHeight); this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.type = THREE.PCFSoftShadowMap; this.renderer.toneMapping = THREE.ACESFilmicToneMapping; this.renderer.toneMappingExposure = 1.12; this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.camera.rotation.order = 'YXZ'; this.camera.fov = 78; this.camera.near = .05; this.camera.far = 140; this.camera.updateProjectionMatrix();
+    this.camera.rotation.order = 'YXZ'; this.camera.fov = 78; this.camera.near = .05; this.camera.far = ARENA_SIZE*1.35; this.camera.updateProjectionMatrix();
     this.world = new THREE.Group(); this.scene.add(this.world); this.remote = new Map(); this.botMeshes = new Map(); this.effects = []; this.enemyTemplate = null;
     this.arenaMaterials = []; this.hazardMaterials = []; this.textureLoader = new THREE.TextureLoader(); this.gltfLoader = new GLTFLoader();
     this.setupLighting(); this.createArena();
@@ -80,7 +80,7 @@ export class SceneView {
   }
   setupLighting() {
     this.scene.add(new THREE.HemisphereLight(0x98e7ff, 0x10202b, 1.6));
-    const sun = new THREE.DirectionalLight(0xd1f5ff, 2.2); sun.position.set(-24, 40, 18); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.camera.left = -48; sun.shadow.camera.right = 48; sun.shadow.camera.top = 48; sun.shadow.camera.bottom = -48; this.scene.add(sun);
+    const sun = new THREE.DirectionalLight(0xd1f5ff, 2.2); sun.position.set(-90, 100, 70); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.camera.left = -190; sun.shadow.camera.right = 190; sun.shadow.camera.top = 190; sun.shadow.camera.bottom = -190; this.scene.add(sun);
     const cyan = new THREE.PointLight(0x4beeff, 17, 30, 2); cyan.position.set(-16, 4.5, -12); this.scene.add(cyan); const red = new THREE.PointLight(0xff3659, 13, 26, 2); red.position.set(18, 3.5, 16); this.scene.add(red);
   }
   createArena() {
@@ -90,13 +90,30 @@ export class SceneView {
       vertexShader: 'varying vec2 vUv; void main(){vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
       fragmentShader: 'uniform vec3 top; uniform vec3 middle; uniform vec3 horizon; varying vec2 vUv; void main(){float h=smoothstep(0.0,0.62,vUv.y); vec3 c=mix(horizon,middle,h); c=mix(c,top,smoothstep(0.62,1.0,vUv.y)); float bands=smoothstep(0.48,0.52,abs(sin(vUv.y*38.0))); c+=bands*0.012; gl_FragColor=vec4(c,1.0);}',
     });
-    const sky = new THREE.Mesh(new THREE.PlaneGeometry(120, 70), skyMaterial); sky.position.set(0, 22, -47); this.world.add(sky);
-    const floorMaterial = this.registerMaterial(mat(0xffffff, .78, .22), this.arenaMaterials); const floor = new THREE.Mesh(new THREE.PlaneGeometry(84, 84), floorMaterial); floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; this.world.add(floor);
-    const grid = new THREE.GridHelper(84, 42, 0x31515c, 0x1d303a); grid.position.y = .015; grid.material.opacity = .44; grid.material.transparent = true; this.world.add(grid);
+    const sky = new THREE.Mesh(new THREE.PlaneGeometry(520, 300), skyMaterial); sky.position.set(0, 76, -226); this.world.add(sky);
+    const floorMaterial = this.registerMaterial(mat(0xffffff, .78, .22), this.arenaMaterials); const floor = new THREE.Mesh(new THREE.PlaneGeometry(ARENA_SIZE, ARENA_SIZE), floorMaterial); floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; this.world.add(floor);
+    const grid = new THREE.GridHelper(ARENA_SIZE, 84, 0x31515c, 0x1d303a); grid.position.y = .015; grid.material.opacity = .36; grid.material.transparent = true; this.world.add(grid);
     const addBox = (x, y, z, sx, sy, sz, color, accent = null, textured = false) => { const group = new THREE.Group(); const boxMaterial = textured ? this.registerMaterial(mat(0xffffff, .48, .36), this.arenaMaterials) : mat(color, .48, .36); const mesh = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), boxMaterial); mesh.position.set(x, y, z); mesh.castShadow = true; mesh.receiveShadow = true; group.add(mesh); if (accent) { const stripeMaterial = textured ? this.registerMaterial(mat(0xffffff, .32, .4, accent, 2.6), this.hazardMaterials) : mat(accent, .32, .4, accent, 2.6); const stripe = new THREE.Mesh(new THREE.BoxGeometry(sx * .78, .06, .04), stripeMaterial); stripe.position.set(x, y + sy * .3, z - sz / 2 - .025); group.add(stripe); } this.world.add(group); return group; };
-    addBox(0, 2.5, -41, 84, 5, 1.2, 0x12222c, 0x38cfe2, true); addBox(0, 2.5, 41, 84, 5, 1.2, 0x12222c, 0x38cfe2, true); addBox(-41, 2.5, 0, 1.2, 5, 84, 0x12222c, 0x38cfe2, true); addBox(41, 2.5, 0, 1.2, 5, 84, 0x12222c, 0xff4c6c, true);
-    [-25, -12, 4, 20, 31].forEach((x, index) => { const tower = new THREE.Mesh(new THREE.BoxGeometry(4 + (index % 2) * 2, 8 + (index % 3) * 3, 2), mat(index % 2 ? 0x142b34 : 0x19343d, .72, .2)); tower.position.set(x, 4 + (index % 3) * 1.5, -39.8); tower.castShadow = true; this.world.add(tower); const beacon = new THREE.Mesh(new THREE.BoxGeometry(2.4, .07, .05), mat(index % 2 ? 0x47e8ff : 0xff5570, .22, .3, index % 2 ? 0x47e8ff : 0xff5570, 3)); beacon.position.set(x, tower.position.y + tower.scale.y * 0.0 + 3.4, -38.72); this.world.add(beacon); });
-    for (let i = -3; i <= 3; i++) { const pole = new THREE.Mesh(new THREE.CylinderGeometry(.09, .12, 5.8, 8), mat(0x4c6972, .4, .55)); pole.position.set(i * 8, 2.9, -35.2); this.world.add(pole); const bulb = new THREE.Mesh(new THREE.SphereGeometry(.18, 10, 8), mat(0x9df8ff, .2, .1, 0x4beeff, 5)); bulb.position.set(i * 8, 5.75, -35.2); this.world.add(bulb); }
+    const outer=WALL_INNER+.6,span=ARENA_SIZE+1.2;
+    addBox(0,WALL_HEIGHT/2,-outer,span,WALL_HEIGHT,1.2,0x12222c,0x38cfe2,true);
+    addBox(0,WALL_HEIGHT/2,outer,span,WALL_HEIGHT,1.2,0x12222c,0x38cfe2,true);
+    addBox(-outer,WALL_HEIGHT/2,0,1.2,WALL_HEIGHT,span,0x12222c,0x38cfe2,true);
+    addBox(outer,WALL_HEIGHT/2,0,1.2,WALL_HEIGHT,span,0x12222c,0xff4c6c,true);
+    for (const t of TERRAIN) {
+      const accent=BEACONS.find(b=>b.key===t.sector)?.color ?? 0x43d8e8;
+      const body=t.kind==='step'||t.kind==='jump-box' ? 0x273d48 : 0x1b303c;
+      addBox(t.x,(t.base+t.top)/2,t.z,t.w,t.top-t.base,t.d,body,accent,false);
+      const cap=new THREE.Mesh(new THREE.BoxGeometry(Math.max(.5,t.w*.88),.08,Math.max(.5,t.d*.88)),mat(accent,.32,.42,accent,1.6));
+      cap.position.set(t.x,t.top+.04,t.z);cap.castShadow=true;this.world.add(cap);
+    }
+    for (const beacon of BEACONS) {
+      const post=new THREE.Mesh(new THREE.CylinderGeometry(.28,.44,beacon.y+5,8),mat(0x203942,.42,.5));
+      post.position.set(beacon.x,(beacon.y+5)/2,beacon.z);post.castShadow=true;this.world.add(post);
+      const light=new THREE.Mesh(new THREE.BoxGeometry(2.4,.12,.12),mat(beacon.color,.22,.3,beacon.color,4));
+      light.position.set(beacon.x,beacon.y+4.8,beacon.z);this.world.add(light);
+      const ring=new THREE.Mesh(new THREE.TorusGeometry(2.1,.08,8,36),mat(beacon.color,.3,.5,beacon.color,2.2));
+      ring.rotation.x=Math.PI/2;ring.position.set(beacon.x,beacon.y+.12,beacon.z);this.world.add(ring);
+    }
     const pad = new THREE.Mesh(new THREE.CylinderGeometry(PAD.radius, PAD.radius, PAD.height, 48), mat(0x23434d, .5, .3, 0x0c6473, .4)); pad.position.set(PAD.x,PAD.height/2,PAD.z); this.world.add(pad);
     const ring = new THREE.Mesh(new THREE.TorusGeometry(4.2, .07, 8, 48), mat(0x53edf8, .3, .5, 0x32d7e8, 2)); ring.rotation.x = Math.PI / 2; ring.position.set(PAD.x, .1, PAD.z); this.world.add(ring);
   }

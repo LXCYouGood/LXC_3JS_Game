@@ -75,6 +75,7 @@ export class Controls {
       cast: this.presses.has('KeyQ') || this.presses.has('q'),
       slash: this.presses.has('KeyE') || this.presses.has('e'),
       laser: this.presses.has('KeyF') || this.presses.has('f'),
+      toggleMap: this.presses.has('KeyM') || this.presses.has('m'),
       fire: this.mouse.left || this.mouse.pressed, reload: this.isDown('KeyR', 'r'), weapon1: this.isDown('Digit1', '1'), weapon2: this.isDown('Digit2', '2'), look,
     };
     this.mouse.pressed = false;

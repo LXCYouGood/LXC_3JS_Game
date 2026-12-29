@@ -17,13 +17,13 @@
     <div class="boot-card">
       <p class="eyebrow">TACTICAL WEB FPS · THREE.JS R170</p>
       <h1>GUNFIGHT<span>//</span><br>PROTOCOL</h1>
-      <p class="boot-copy">用 E 横扫前方敌人，或按 F 发射 8 秒激光。发射期间原地锁定，只能缓慢转向。带黄黑条纹的掩体可用技能击碎，10 秒后复原。</p>
+      <p class="boot-copy">进入 336×336 的四区训练场。用 E 横扫前方敌人，或按 F 发射 8 秒激光；外场有高台、连桥、跳箱和坡道，桥下仍可绕行。</p>
       <div class="boot-fields">
         <label>呼号<input id="player-name" value="RAVEN-07" maxlength="16" autocomplete="off"></label>
         <label>战斗服务器<input id="server-url" autocomplete="off" spellcheck="false"></label>
       </div>
       <button id="start-button" class="primary-button">进入战斗 <span>↗</span></button>
-      <div class="boot-foot"><span id="boot-status" class="status-dot">● 本地训练模式可用</span><span>Q 火球　 E 斩击　 F 激光</span></div>
+      <div class="boot-foot"><span id="boot-status" class="status-dot">● 本地训练模式可用</span><span>Q 火球　 E 斩击　 F 激光　 M 全图</span></div>
     </div>
     <div class="boot-corner">PROTOCOL 1.0<br><span>ONE ARENA // MATCH READY</span></div>
   </section>
@@ -54,7 +54,7 @@
       <div class="scoreboard"><div><span>ELIM</span><b id="kills-value">0</b></div><div><span>DEATH</span><b id="deaths-value">0</b></div><div><span>K/D</span><b id="kd-value">0.00</b></div></div>
     </div>
 
-    <div class="bottom-center"><div class="controls-hint"><kbd>WASD</kbd> MOVE <kbd>SHIFT</kbd> SPRINT <kbd>SPACE</kbd> VAULT <kbd>LMB</kbd> FIRE <kbd>R</kbd> RELOAD</div><div class="weapon-switch"><div id="weapon-1" class="weapon-slot active"><span>01</span><b>VANGUARD</b><small>CARBINE / AUTO</small></div><div id="weapon-2" class="weapon-slot"><span>02</span><b>WRAITH</b><small>SIDEARM / SEMI</small></div></div></div>
+    <div class="bottom-center"><div class="controls-hint"><kbd>WASD</kbd> MOVE <kbd>SHIFT</kbd> SPRINT <kbd>SPACE</kbd> JUMP <kbd>M</kbd> MAP <kbd>LMB</kbd> FIRE <kbd>R</kbd> RELOAD</div><div class="weapon-switch"><div id="weapon-1" class="weapon-slot active"><span>01</span><b>VANGUARD</b><small>CARBINE / AUTO</small></div><div id="weapon-2" class="weapon-slot"><span>02</span><b>WRAITH</b><small>SIDEARM / SEMI</small></div></div></div>
     <div class="ammo-block"><div class="ammo-label"><span id="weapon-name">VANGUARD</span><span id="ammo-type">5.56 NATO</span></div><strong id="ammo-value">30</strong><span>/ <b id="reserve-value">90</b></span><div class="reload-bar"><i id="reload-bar"></i></div></div>
     <div id="cover-info" hidden><span></span><i></i></div>
     <div id="channel-info" hidden><span></span><i></i></div>

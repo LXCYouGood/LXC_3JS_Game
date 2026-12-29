@@ -5,6 +5,7 @@ import { Controls } from '../src/input/Controls.mjs';
 import { Hud } from '../src/ui/Hud.mjs';
 import { GameSimulation } from '../src/simulation/GameSimulation.mjs';
 import { FIREBALL as F } from '../src/config/fireball.mjs';
+import { WALL_INNER } from '../src/config/arena.mjs';
 import { ballPosition, inFire, trajectory, makeCast, advanceCast, readCast } from '../src/simulation/Fireball.mjs';
 import { FireballFX } from '../src/render/FireballFX.mjs';
 
@@ -42,8 +43,8 @@ test('wall contact drops vertically; fire cannot cross cover or leak through its
   assert.equal(trajectory(pose(0,0,-14,18)).roof,-1);
   near(trajectory(pose(0,0,-14,18)).impact.z,-12);
   assert.ok(!inFire(high,{x:-14,y:1,z:high.impact.z}));
-  const wall=trajectory(pose(0,0,0,-34));
-  assert.ok(wall.impact.z>-40.4 && wall.impact.z< -40);
+  const wall=trajectory(pose(0,0,0,-WALL_INNER+6));
+  near(wall.impact.z,-WALL_INNER+F.radius);
   const grazing=trajectory(pose(Math.PI,-1.37,-6,-18));
   assert.ok(grazing.flight>0 && grazing.impact.x< -6 && grazing.impact.y===0);
   assert.ok(trajectory(pose(Math.PI/2,0,-6,-18)).impact.x< -30);

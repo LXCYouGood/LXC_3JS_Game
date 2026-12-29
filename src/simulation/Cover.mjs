@@ -1,6 +1,7 @@
-import { COVER } from '../config/arena.mjs';
+import { COVER, WALL_INNER } from '../config/arena.mjs';
 import { BARRIER as B, LASER } from '../config/abilities.mjs';
 import { boxDistance } from './Abilities.mjs';
+import { moveSolid as moveTerrainSolid } from './Terrain.mjs';
 
 const clamp=(x,min,max)=>Math.max(min,Math.min(max,x));
 export const SOLIDS=COVER.map(([x,y,z,w,h,d],index)=>({
@@ -56,19 +57,11 @@ function eject(p,b) {
 }
 
 // Sweep each axis separately: no tunnelling at sprint speed, and tangent motion slides along a face.
-export function moveSolid(p,dx,dz,boxes) {
+export function moveSolid(p,dx,dz,boxes,terrain=[]) {
   for (const b of boxes) if (b.hp && inside(p,b)) eject(p,b);
-  for (const axis of ['x','z']) {
-    const other=axis==='x'?'z':'x',r=B.clearance;
-    let next=clamp(p[axis]+(axis==='x'?dx:dz),-34,34);
-    for (const b of boxes) {
-      if (!b.hp || p.y-1>=b.top || p[other]<=b[other+'0']-r || p[other]>=b[other+'1']+r) continue;
-      const low=b[axis+'0']-r,high=b[axis+'1']+r;
-      if (p[axis]<=low) next=Math.min(next,low);
-      else if (p[axis]>=high) next=Math.max(next,high);
-    }
-    p[axis]=next;
-  }
+  moveTerrainSolid(p,dx,dz,boxes,terrain);
+  p.x=clamp(p.x,-WALL_INNER+B.clearance,WALL_INNER-B.clearance);
+  p.z=clamp(p.z,-WALL_INNER+B.clearance,WALL_INNER-B.clearance);
 }
 
 export function blocked(p,q,boxes,except=null) {

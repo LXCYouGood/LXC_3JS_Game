@@ -18,6 +18,7 @@ src/config/assets.mjs      稳定资源 ID、武器参数
 src/config/fireball.mjs    火球飞行、半径、伤害与技能时序
 src/config/abilities.mjs   斩击、激光、转速、掩体耐久和复原时间
 src/config/arena.mjs       掩体布局、围墙内缘和出生平台
+src/simulation/Terrain.mjs 高台/连桥碰撞、落台和桥下通行
 src/simulation/Fireball.mjs 抛物线求交、范围遮挡和燃烧结算
 src/simulation/Abilities.mjs 斩击分段扫掠、激光跟随和体积求交
 src/simulation/Cover.mjs   掩体碰撞、命中、范围破坏与占位复原
@@ -28,12 +29,12 @@ src/net/CombatState.mjs    双人技能、命中回执和分代掩体状态合�
 assets/ui/                 可替换的 fireball.svg、slash.svg、laser.svg
 src/input/Controls.mjs     键鼠动作抽象与 Pointer Lock
 src/simulation/            可序列化战斗状态、移动、武器和靶机规则
-src/render/SceneView.mjs   Three.js 场景、相机、实体同步与特效
+src/render/SceneView.mjs   Three.js 场景、336×336 地形、相机、实体同步与特效
 src/render/OperatorRig.mjs 角色蒙皮、腿部步态和双手持枪解算
 src/render/WeaponRig.mjs   武器局部轴、挂点、第一人称渲染与换弹曲线
 src/render/ViewHands.mjs   复用角色袖甲和手套，计算双手及手腕姿势
 tests/presentation.test.mjs 直接用原 GLB 和 Three.js 进行姿态与输入回归
-src/ui/Hud.mjs             DOM HUD、战术小地图、命中/击杀反馈
+src/ui/Hud.mjs             DOM HUD、近景/全图战术小地图、命中/击杀反馈
 src/net/MatchClient.mjs    浏览器 WebSocket 客户端
 server/server.mjs          静态文件服务 + 无第三方依赖 WebSocket 房间服务
 assets/<domain>/           可替换的生产资源目录
@@ -99,6 +100,20 @@ F 从按下的第一帧即优先于移动、跳跃、冲刺、射击、切枪、
 
 渲染用固定种子的三维 Voronoi 半空间裁切。外层使用同一张金属面板与编号贴图，内部为独立粗糙断面。每面墙共用一个动态网格，静置时不改写顶点；命中后按距离分配剥落、旋转、重力、反弹和退场。细屑、火星和扬尘分别使用 640、320 和 112 个可复用实例。特效不反写战斗状态。
 
+### 3.8 336×336 场地与垂直路线
+
+场地由原 `84×84` 扩为 `336×336`，中心不变，因此面积为原来的 16 倍，围墙内缘为 `±168`。出生点仍为 `(0,1,18)`，默认水平前向为 `-Z`，首个训练靶仍在 `(0,1,-12)`，水平距离 30。技能、火球、联机位置校验和人物移动边界均读取 `src/config/arena.mjs` 的同一组常量，不再写死 `±34` 或 `84`。
+
+外围分为北港、东仓、南站、西塔四个区域。每区由四级 `1/2/3/4m` 台阶、侧向跳箱、4m 连桥、远端观测台和训练靶组成；台阶高差不超过单跳理论上限，桥的 `base=3.2m`、`top=4m`，人物身高碰撞代理约 1.7m，地面路线可从桥下穿过。桥和观测台使用悬空碰撞盒，四级台面使用从地面起的阶梯盒，保证既能登顶又不会从台下穿过实体。
+
+`Terrain.mjs` 负责三件事：
+
+1. `moveSolid` 处理高台侧面、低台自动踏步和悬空桥下净空；高差超过 `MOTION.step` 时必须跳跃；
+2. `updateVertical` 用台面最高点作为落点，下降时落台，离开边缘后回到地面重力；
+3. `terrainHeightAt` 为玩家当前 XZ 位置提供地面高度，供跳跃、角色同步和浏览器验收使用。
+
+静态地形同时加入技能/火球/子弹射线遮挡列表，但不会进入可破坏掩体耐久或破坏协议；F 激光在高台侧面和桥底仍按真实体积截断。`M` 在 HUD 中切换中央 84 米近景小地图与完整 336 米全图，小地图绘制高台、桥、掩体、激光和远端靶点。
+
 ## 4. 联机匹配协议
 
 `server/server.mjs` 同时提供静态文件和 WebSocket Upgrade。服务监听 `0.0.0.0:8787`，房间容量为 2：
@@ -139,7 +154,7 @@ F 从按下的第一帧即优先于移动、跳跃、冲刺、射击、切枪、
 
 ## 7. 验收清单
 
-完整回归：`node --test tests/presentation.test.mjs tests/fireball.test.mjs tests/abilities.test.mjs tests/fracture.test.mjs tests/fireball-network.test.mjs`。覆盖 Q 抛物线和火区、E 多目标去重与分段遮挡、F 锁定/限速/结束、连续破坏、复原占位、墙体切分体积与特效复用。网络测试在临时目录启动现有服务代码的隔离副本，用三个 WebSocket 客户端检查同房转发、跨房隔离、重复回执、联合拆墙和复原代数；不操作正式服务 PID。
+完整回归：`node --test tests/arena.test.mjs tests/presentation.test.mjs tests/fireball.test.mjs tests/abilities.test.mjs tests/fracture.test.mjs tests/fireball-network.test.mjs`。新增场地测试覆盖 336×336 面积、四区路线、四级跳台、桥下通行、落台高度、远端位置校验和垂直包络；其余测试覆盖 Q 抛物线和火区、E 多目标去重与分段遮挡、F 锁定/限速/结束、连续破坏、复原占位、墙体切分体积与特效复用。网络测试在临时目录启动现有服务代码的隔离副本，用三个 WebSocket 客户端检查同房转发、跨房隔离、重复回执、联合拆墙和复原代数；不操作正式服务 PID。
 
 工程根目录运行 `node --test tests/presentation.test.mjs`（本次使用 Node 22）。检查相机 16 个朝向、原网格枪口、四种宽高比下的准星中心、双枪换弹、备弹守恒、重生中断、轻点输入与真实鞋底顶点。替换模型后还须在浏览器近景观察握持与关节；中心射线不相交不等于全身零穿插。
 
@@ -158,6 +173,8 @@ F 从按下的第一帧即优先于移动、跳跃、冲刺、射击、切枪、
 - [x] 启动 WebSocket 服务后可由局域网地址访问
 - [x] 两个客户端可加入同一双人房间并同步远端玩家快照
 - [x] 资产域文件夹与 manifest 已建立，临时目录已隔离
+- [x] 336×336 场地、四区外场、四级跳台、连桥与桥下地面路线接通
+- [x] 高台落地、外场位置校验和近景/全图小地图接通
 - [ ] 真实 GLB/贴图/音频生产资产
 - [ ] 服务端权威命中、断线重连、反作弊和持久化
 - [ ] 多端浏览器/移动端真实输入与压力测试

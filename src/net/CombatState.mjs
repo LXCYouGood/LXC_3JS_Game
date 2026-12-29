@@ -2,6 +2,7 @@
 // not per-frame particles or damage amounts. Each peer decides hits on its own body.
 import { LASER, SLASH, BARRIER } from '../config/abilities.mjs';
 import { FIREBALL } from '../config/fireball.mjs';
+import { validPosition } from '../config/arena.mjs';
 import { attack, advanceSlash } from '../simulation/Abilities.mjs';
 import { strike, rebuild, inside } from '../simulation/Cover.mjs';
 
@@ -9,7 +10,6 @@ const kinds=['slash','laser'];
 const rates=[SLASH.damage,LASER.coverDamage,FIREBALL.blastDamage,FIREBALL.burnDamage];
 const sources=['slash','laser','fireball','burn'];
 const pack=a=>a ? {sequence:a.sequence,launch:a.launch,age:a.age} : null;
-const validPosition=p=>p && [p.x,p.y,p.z].every(Number.isFinite) && Math.abs(p.x)<=34 && Math.abs(p.z)<=34 && p.y>=1 && p.y<=2.5;
 const validAngles=p=>Number.isFinite(p?.yaw) && Number.isFinite(p.pitch) && Math.abs(p.pitch)<=1.37;
 const count=n=>Number.isSafeInteger(n) && n>=0;
 
@@ -119,7 +119,7 @@ export class CombatState {
         if (laser) {
           a.pose={yaw:state.yaw,pitch:state.pitch};sim.stepAttack(a,0,events);
         } else if (age>0) {
-          a.age=0;advanceSlash(a,age,sim.cover,[],()=>{},()=>{});
+          a.age=0;advanceSlash(a,age,sim.occluders,[],()=>{},()=>{});
         }
         table.set(id,a);
         history[kind]={sequence,seen:age,next:sim.skillTime+(laser?duration+LASER.cooldown:SLASH.cooldown)-age};
