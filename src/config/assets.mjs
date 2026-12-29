@@ -8,6 +8,7 @@ export const ASSET_MANIFEST = Object.freeze({
   characters: {
     operator: { type: 'model', source: 'assets/characters/enemy-operator.glb', fallback: 'procedural-operator' },
     target: { type: 'model', source: 'assets/characters/enemy-operator.glb', fallback: 'procedural-target' },
+    monster: { type:'model', source:'assets/monster-rigged.glb', fallback:'procedural-monster' },
   },
   weapons: {
     vanguard: { type: 'model', source: 'assets/weapons/vanguard.glb', fallback: 'procedural-carbine' },

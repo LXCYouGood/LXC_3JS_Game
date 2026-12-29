@@ -37,6 +37,7 @@ export class GameSimulation {
     this.confirmedKill = false;
     this.remotePlayers = new Map(); this.lastJump = false; this.lastReload = false; this.lastWeapon = null;
     this.bots=[];this.acidShots=new Map();this.monsterSequence=0;this.spawnEnabled=false;this.spawnClock=0;
+    this.infiniteAmmo=false;
     this.totalMonsterKills=0;this.wave=1;this.paused=false;this.noCooldown=false;
     this.skillUpgrades={Q:{damage:0,cooldown:0,range:0},E:{damage:0,cooldown:0,range:0},F:{damage:0,cooldown:0,range:0}};
     this.fullMap=false;this.beacons=new Set();
@@ -339,7 +340,7 @@ export class GameSimulation {
     if (this.laser || this.local.weaponId==='knife') return;
     const mag = this.inventory[this.local.weaponId]; if (this.local.fireCooldown > 0) return;
     if (mag.ammo <= 0) { this.beginReload(events); return; }
-    mag.ammo -= 1; this.local.fireCooldown = this.weapon.fireInterval;
+    if(!this.infiniteAmmo)mag.ammo -= 1; this.local.fireCooldown = this.weapon.fireInterval;
     const direction = this.forwardVector(); const origin = { x: this.local.position.x, y: this.local.position.y + EYE_HEIGHT, z: this.local.position.z };
     const hit = this.findHit(origin, direction); const shot = { origin, direction, hit: hit ? { entityId: hit.entityId, point: hit.point } : null, weaponId: this.local.weaponId };
     events.push({ type: 'shot', shot });
@@ -347,7 +348,7 @@ export class GameSimulation {
       const bot = this.bots.find((entry) => entry.id === hit.entityId);
       this.damageBot(bot,this.weapon.damage,hit.point,events);
     } else if (hit?.entityId.startsWith('remote-')) { events.push({ type: 'remote-hit', entityId: hit.entityId, point: hit.point, damage: this.weapon.damage }); }
-    if (mag.ammo === 0) this.beginReload(events);
+    if (!this.infiniteAmmo && mag.ammo === 0) this.beginReload(events);
   }
   tryMelee(heavy,events) {
     if(this.meleeCooldown>0 || !this.local.alive)return;

@@ -15,7 +15,7 @@ export const SECTORS=[
 export function orient({dx,dz},u,r) {return {x:dx*r-dz*u,z:dz*r+dx*u};}
 export const BEACONS=SECTORS.map(s=>({...s,...orient(s,0,132),y:s.summit}));
 export const MONSTER_SPAWNS=SECTORS.flatMap(s=>[-26,0,26].map((u,i)=>{
-  const p=orient(s,u,151);return {id:`${s.key}-spawn-${i}`,x:p.x,z:p.z,y:1,sector:s.key};
+  const p=orient(s,u,62);return {id:`${s.key}-spawn-${i}`,x:p.x,z:p.z,y:1,sector:s.key};
 }));
 
 // Traversal geometry. `base` leaves the space below a deck open; stairs are solid from floor.

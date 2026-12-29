@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { mkdir, stat, unlink, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
+import { Readable } from 'node:stream';
 import { extname, join, normalize, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -12,6 +13,7 @@ const PORT = Number(process.env.PORT || argValue('--port', 8787));
 const HOST = process.env.HOST || argValue('--host', '0.0.0.0');
 const rooms = new Map(); const peers = new Map(); let nextPeer = 1; let nextRoom = 1;
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.glb': 'model/gltf-binary', '.gltf': 'model/gltf+json', '.woff2': 'font/woff2', '.svg': 'image/svg+xml' };
+const MONSTER_MODEL_URL='https://dreammaker.netease.com/static/3d/6694c23f4fb6f136575b92e7/tripo_retarget_af82f2a5-0b94-4f58-b6ad-3596c5a96b36.glb';
 
 const frame = (text) => { const body = Buffer.from(text); const len = body.length; if (len < 126) return Buffer.concat([Buffer.from([0x81, len]), body]); if (len < 65536) { const head = Buffer.alloc(4); head[0] = 0x81; head[1] = 126; head.writeUInt16BE(len, 2); return Buffer.concat([head, body]); } const head = Buffer.alloc(10); head[0] = 0x81; head[1] = 127; head.writeBigUInt64BE(BigInt(len), 2); return Buffer.concat([head, body]); };
 const send = (peer, data) => { if (peer.socket.destroyed) return; try { peer.socket.write(frame(JSON.stringify(data))); } catch { /* peer is gone */ } };
@@ -46,7 +48,22 @@ async function serveStatic(request, response) {
   try { const info = await stat(filePath); if (!info.isFile()) throw new Error('not file'); response.writeHead(200, { 'Content-Type': MIME[extname(filePath).toLowerCase()] || 'application/octet-stream', 'Cache-Control': 'no-store' }); createReadStream(filePath).pipe(response); } catch { response.writeHead(404).end('Not found'); }
 }
 
-const server = createServer((request, response) => { if (request.method !== 'GET') return response.writeHead(405).end(); serveStatic(request, response); });
+async function serveMonsterModel(response) {
+  try {
+    const proxy='https://brainmaker-client.netease.com/api/mcp/dreammaker-asset?url='+encodeURIComponent(MONSTER_MODEL_URL);
+    const headers={};
+    if(process.env.CODEMAKER_AUTH_TOKEN)headers['X-Access-Token']=process.env.CODEMAKER_AUTH_TOKEN;
+    if(process.env.CODEMAKER_AUTH_USER)headers['X-Auth-User']=process.env.CODEMAKER_AUTH_USER;
+    const upstream=await fetch(proxy,{headers});
+    if(!upstream.ok)throw new Error(`monster upstream ${upstream.status}`);
+    response.writeHead(200,{'Content-Type':'model/gltf-binary','Cache-Control':'public, max-age=3600','Access-Control-Allow-Origin':'*'});
+    Readable.fromWeb(upstream.body).pipe(response);
+  } catch(error) {
+    response.writeHead(502,{'Content-Type':'text/plain; charset=utf-8'}).end(`Monster model unavailable: ${error.message}`);
+  }
+}
+
+const server = createServer((request, response) => { if (request.method !== 'GET') return response.writeHead(405).end(); if(new URL(request.url,'http://localhost').pathname==='/assets/monster-rigged.glb')return serveMonsterModel(response); serveStatic(request, response); });
 server.on('upgrade', (request, socket) => {
   const key = request.headers['sec-websocket-key']; if (!key) return socket.destroy(); const accept = createHash('sha1').update(`${key}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`).digest('base64'); socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`);
   const peer = { id: `remote-${nextPeer++}`, socket, room: null, buffer: Buffer.alloc(0), state: null }; peers.set(peer.id, peer); socket.on('data', (chunk) => parseFrames(peer, chunk)); socket.on('close', () => leave(peer)); socket.on('error', () => leave(peer));

@@ -102,7 +102,7 @@ export class Hud {
     el.weaponName.textContent = weapon.name;
     el.ammoType.textContent = loading ? `换弹 · ${phase}` : weapon.ammoType;
     el.ammoType.classList.toggle('loading',loading);
-    el.ammoValue.textContent = local.weaponId==='knife'?'—':mag.ammo; el.reserveValue.textContent = local.weaponId==='knife'?'':'/ '+mag.reserve;
+    el.ammoValue.textContent = local.weaponId==='knife'?'—':sim.infiniteAmmo?'∞':mag.ammo; el.reserveValue.textContent = local.weaponId==='knife'?'':sim.infiniteAmmo?'∞':'/ '+mag.reserve;
     el.reloadBar.style.width = `${progress*100}%`;
     el.weapon1.classList.toggle('active',local.weaponId === 'vanguard');
     el.weapon2.classList.toggle('active',local.weaponId === 'wraith');

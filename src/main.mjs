@@ -14,12 +14,13 @@ const hud = new Hud();
 let sim = null; let client = null; let last = performance.now(); let network = { status: 'offline', ping: 0 };
 
 function makeSimulation(name) {
-  sim = new GameSimulation({ onEvent: () => {} }); sim.start(name); sim.spawnEnabled=true; return sim;
+  sim = new GameSimulation({ onEvent: () => {} }); sim.start(name); sim.spawnEnabled=true;sim.infiniteAmmo=true; return sim;
 }
 
 hud.onStart(({ name, server }) => {
   try {
     controls.reset(); makeSimulation(name); hud.enter(name); hud.setNetwork('CONNECTING', 'waiting');
+    if(!view.monsterTemplate)hud.toast('怪物模型后台加载中，完成后自动替换',2.5);
     client = new MatchClient({ url: server, name, onEvent: handleNetwork }); client.connect(); controls.lock(); hud.toast('训练场已载入 · 鼠标锁定视角', 2.5);
   } catch (error) {
     const message = error?.stack || error?.message || String(error);

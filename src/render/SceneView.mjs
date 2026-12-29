@@ -15,7 +15,7 @@ export class SceneView {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.8)); this.renderer.setSize(innerWidth, innerHeight); this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.type = THREE.PCFSoftShadowMap; this.renderer.toneMapping = THREE.ACESFilmicToneMapping; this.renderer.toneMappingExposure = 1.12; this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.camera.rotation.order = 'YXZ'; this.camera.fov = 78; this.camera.near = .05; this.camera.far = ARENA_SIZE*1.35; this.camera.updateProjectionMatrix();
     this.world = new THREE.Group(); this.scene.add(this.world); this.remote = new Map(); this.botMeshes = new Map(); this.acidMeshes = new Map(); this.effects = []; this.enemyTemplate = null;
-    this.arenaMaterials = []; this.hazardMaterials = []; this.textureLoader = new THREE.TextureLoader(); this.gltfLoader = new GLTFLoader();
+    this.arenaMaterials = []; this.hazardMaterials = []; this.textureLoader = new THREE.TextureLoader(); this.gltfLoader = new GLTFLoader();this.monsterTemplate=null;this.monsterAnimations=[];
     this.setupLighting(); this.createArena();
     this.fireballs = new FireballFX(this.world);
     this.combat = new CombatFX(this.world);
@@ -38,8 +38,8 @@ export class SceneView {
   async loadProductionModels() {
     const load = async (asset, install) => {
       try {
-        const { scene } = await this.gltfLoader.loadAsync(asset.source);
-        install(scene);
+        const { scene, animations } = await this.gltfLoader.loadAsync(asset.source);
+        install(scene,animations||[]);
         return true;
       } catch (error) {
         console.warn('Using fallback:', asset.source, error);
@@ -52,6 +52,7 @@ export class SceneView {
         this.replaceExistingActors();
         this.weapon.installHands(scene);
       }),
+      load(ASSET_MANIFEST.characters.monster,(scene,animations)=>{this.monsterTemplate=scene;this.monsterAnimations=animations;this.replaceExistingMonsters();}),
       load(ASSET_MANIFEST.weapons.vanguard, scene => this.weapon.installRifle(scene)),
     ]);
   }
@@ -62,6 +63,7 @@ export class SceneView {
   }
   removeActor(mesh) {
     if (mesh.rig) mesh.rig.dispose();
+    else if(mesh.monsterRigged) mesh.removeFromParent();
     else {
       mesh.removeFromParent();
       mesh.traverse(node => { if (node.isMesh) { node.geometry.dispose(); node.material.dispose(); } });
@@ -77,6 +79,9 @@ export class SceneView {
         phase = (phase+.31)%1;
       }
     }
+  }
+  replaceExistingMonsters() {
+    for(const [id,old] of this.botMeshes){const next=this.createMonsterActor(old.monsterType||'crawler');next.position.copy(old.position);next.visible=old.visible;this.removeActor(old);this.botMeshes.set(id,next);this.world.add(next);}
   }
   setupLighting() {
     this.scene.add(new THREE.HemisphereLight(0x98e7ff, 0x10202b, 1.6));
@@ -132,6 +137,13 @@ export class SceneView {
     return root;
   }
   createMonsterActor(type='crawler') {
+    if(this.monsterTemplate){
+      const wrapper=new THREE.Group(),visual=this.monsterTemplate.clone(true);wrapper.monsterType=type;wrapper.monsterRigged=true;wrapper.monsterVisual=visual;wrapper.monsterMixer=new THREE.AnimationMixer(visual);wrapper.monsterActions={};wrapper.monsterCurrent=null;
+      visual.traverse(n=>{if(n.isMesh){n.castShadow=true;n.receiveShadow=true;}});
+      const raw=new THREE.Box3().setFromObject(visual),height=Math.max(.01,raw.max.y-raw.min.y),scale=2.45/height;visual.scale.setScalar(scale);visual.position.y=-raw.min.y*scale;wrapper.add(visual);
+      for(const clip of this.monsterAnimations){const name=clip.name.toLowerCase();const key=name.includes('walk')||name.includes('run')?'walk':name.includes('idle')?'idle':name.includes('attack')?'attack':null;if(key&&!wrapper.monsterActions[key])wrapper.monsterActions[key]=wrapper.monsterMixer.clipAction(clip);}
+      return wrapper;
+    }
     const palette={crawler:[0x8d3f5d,0xff7890],acid:[0x416f58,0x8affad],brute:[0x5b4d85,0xc49bff]}[type]||[0x8d3f5d,0xff7890];
     const root=new THREE.Group();root.monsterType=type;root.feet=[];root.animTime=0;
     const body=new THREE.Mesh(new THREE.SphereGeometry(.72,14,10),mat(palette[0],.78,.18));body.scale.set(1.15,.92,1.35);body.position.y=1.05;root.add(body);root.monsterBody=body;
@@ -170,6 +182,7 @@ export class SceneView {
       if (snap) mesh.rig.resetMotion();
       mesh.rig.pose(dt, snap?0:dx, snap?0:dz, mesh.rotation.y);
     } else if (mesh.monsterType) {
+      if(mesh.monsterMixer){const state=actor.animation||'idle',key=state==='attack'?'attack':(state==='move'||state==='run'?'walk':'idle'),action=mesh.monsterActions[key]||mesh.monsterActions.walk;if(action&&mesh.monsterCurrent!==action){mesh.monsterCurrent?.fadeOut(.12);action.reset().fadeIn(.12).play();mesh.monsterCurrent=action;}mesh.monsterMixer.update(dt);if(!action)mesh.monsterVisual.position.y=-.01+.025*Math.sin((mesh.animTime+=dt)*2.4);}
       mesh.animTime=(mesh.animTime||0)+dt;const state=actor.animation||((Math.hypot(dx,dz)/Math.max(dt,.001))>5?'run':Math.hypot(dx,dz)>0.005?'move':'idle');
       const rate=state==='run'?15:state==='move'?9:2.4,gait=state==='idle'?Math.sin(mesh.animTime*rate)*.018:Math.sin(mesh.animTime*rate)*.42;
       mesh.monsterBody.position.y=1.05+Math.abs(gait)*.035;mesh.monsterHead.position.y=1.86+Math.sin(mesh.animTime*rate*2)*.018;
